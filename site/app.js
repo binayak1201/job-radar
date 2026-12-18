@@ -1,0 +1,727 @@
+// JobRadar: everything runs in the browser. The resume and profile live in localStorage on this device only.
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const KEY = "jr:v1";
+const DAY = 86400000;
+const today = () => new Date().toISOString().slice(0, 10);
+
+const DEFAULTS = { profile: null, tracker: {}, hidden: {}, lastVisit: null,
+  settings: { theme: "dark", apiKey: "", model: "claude-opus-5-5" },
+  filters: { q: "", min: 50, age: 30, offLoc: [], offSrc: [], fitOnly: false, showHidden: false, sort: "score" } };
+const S = Object.assign(structuredClone(DEFAULTS), JSON.parse(localStorage.getItem(KEY) || "{}"));
+S.filters = { ...DEFAULTS.filters, ...S.filters };
+S.settings = { ...DEFAULTS.settings, ...S.settings };
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+let JOBS = [], META = {}, SKILL_RX = [], ALL_SKILLS = [], SCORED = [], VIEW = [], shown = 0, focus = -1, prevVisit = S.lastVisit;
+const SOURCES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", workable: "Workable",
+  recruitee: "Recruitee", breezy: "Breezy", personio: "Personio", remotive: "Remotive", remoteok: "Remote OK", himalayas: "Himalayas",
+  jobicy: "Jobicy", hackernews: "HN Who's hiring" };
+
+// ---------------------------------------------------------------- toasts
+function toast(msg, ms = 2600) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg; $("#toasts").append(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+// ---------------------------------------------------------------- skills
+async function loadSkills() {
+  const groups = await (await fetch("skills.json")).json();
+  for (const g of Object.values(groups)) for (const [name, aliases] of Object.entries(g)) {
+    ALL_SKILLS.push(name);
+    for (let a of aliases) {
+      const sensitive = a.startsWith("=");
+      a = a.replace(/^=/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      SKILL_RX.push([name, new RegExp(`(?<![A-Za-z0-9])${a}(?![A-Za-z0-9])`, sensitive ? "" : "i")]);
+    }
+  }
+  $("#skillList").innerHTML = ALL_SKILLS.map((s) => `<option value="${esc(s)}">`).join("");
+}
+const findSkills = (text) => [...new Set(SKILL_RX.filter(([, rx]) => rx.test(text)).map(([n]) => n))];
+
+// ---------------------------------------------------------------- resume reading
+async function readFile(file) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (ext === "pdf") {
+    const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    let out = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const c = await (await pdf.getPage(i)).getTextContent();
+      out += c.items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
+    }
+    return out;
+  }
+  if (ext === "docx") {
+    if (!window.mammoth) await new Promise((ok, bad) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"; s.onload = ok; s.onerror = bad; document.head.append(s);
+    });
+    return (await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
+  }
+  return file.text();
+}
+
+const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
+const MON = "(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?,?\\s*";
+const NUMM = "(?:0?[1-9]|1[0-2])\\s*[/.-]\\s*";
+const RANGE = new RegExp(`(${MON}|${NUMM})?((?:19|20)\\d{2})\\s*(?:–|—|-|to|till|until)\\s*(${MON}|${NUMM})?((?:19|20)\\d{2}|present|current|now|date|ongoing|today)`, "gi");
+const EDU = /b\.?tech|b\.?e\b|bachelor|master|m\.?tech|mba|university|college|school|cgpa|cpi|gpa|\bclass\b|degree|diploma|12th|10th/i;
+
+function monthOf(m, y) {
+  if (!m) return null;
+  const k = m.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return /^\d/.test(k) ? parseInt(k, 10) - 1 : MONTHS[k.slice(0, 4) === "sept" ? "sept" : k.slice(0, 3)];
+}
+
+function yearsOfExperience(text) {
+  const spans = [];
+  for (const line of text.split(/\n/)) {
+    if (EDU.test(line)) continue;
+    for (const m of line.matchAll(RANGE)) {
+      const sy = +m[2], sm = monthOf(m[1]) ?? 0;
+      const present = /present|current|now|date|ongoing|today/i.test(m[4]);
+      const now = new Date();
+      const ey = present ? now.getFullYear() : +m[4], em = present ? now.getMonth() : (monthOf(m[3]) ?? 11);
+      const a = sy * 12 + sm, b = ey * 12 + em;
+      if (b > a && b - a < 50 * 12) spans.push([a, b]);
+    }
+  }
+  spans.sort((x, y) => x[0] - y[0]);
+  let months = 0, cur = null;
+  for (const s of spans) {
+    if (!cur || s[0] > cur[1]) { if (cur) months += cur[1] - cur[0]; cur = [...s]; } else cur[1] = Math.max(cur[1], s[1]);
+  }
+  if (cur) months += cur[1] - cur[0];
+  const stated = [...text.matchAll(/(\d{1,2})\s*\+?\s*years?\s+(?:of\s+)?(?:\w+\s+){0,3}?experience/gi)].map((m) => +m[1]).filter((n) => n < 40);
+  return Math.max(Math.round(months / 12), stated.length ? Math.max(...stated) : 0);
+}
+
+const ROLE_RX = /\b((?:senior|sr\.?|junior|jr\.?|lead|staff|principal|associate)\s+)?((?:software|backend|back[- ]end|frontend|front[- ]end|full[- ]?stack|data|machine learning|ml|ai|devops|cloud|site reliability|platform|mobile|android|ios|qa|test|automation|product|ui\/ux|ux|ui|business|analytics|security|embedded|game|web|java|python|\.net|react|node(?:\.js)?)\s+)?(engineer|developer|scientist|analyst|manager|designer|architect|consultant|programmer)\b/gi;
+
+function guessRoles(text) {
+  const count = {};
+  for (const m of text.matchAll(ROLE_RX)) {
+    if (!m[2] && !/engineer|developer|scientist|analyst/i.test(m[3])) continue;
+    const r = ((m[2] || "") + m[3]).replace(/\s+/g, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
+    count[r] = (count[r] || 0) + 1;
+  }
+  let roles = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([r]) => r);
+  if (roles.some((r) => r.includes(" "))) roles = roles.filter((r) => r.includes(" ")); // "Developer" alone adds nothing next to "Full Stack Developer"
+  roles = roles.slice(0, 4);
+  return roles.length ? roles : ["Software Engineer"];
+}
+
+const CITY = { "Delhi NCR": ["delhi", "new delhi", "noida", "gurugram", "gurgaon", "ncr", "faridabad", "ghaziabad"], Bengaluru: ["bengaluru", "bangalore"],
+  Hyderabad: ["hyderabad", "secunderabad"], Pune: ["pune"], Mumbai: ["mumbai", "bombay", "navi mumbai", "thane"], Chennai: ["chennai"],
+  Kolkata: ["kolkata", "calcutta"], Ahmedabad: ["ahmedabad"], Jaipur: ["jaipur"], Kochi: ["kochi", "cochin"], Indore: ["indore"], Chandigarh: ["chandigarh", "mohali"],
+  Gurugram: ["gurugram", "gurgaon"], Noida: ["noida", "greater noida"] };
+const aliases = (loc) => CITY[loc] || CITY[Object.keys(CITY).find((k) => k.toLowerCase() === loc.toLowerCase())] || [loc.toLowerCase()];
+
+function buildProfile(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const name = lines.find((l) => /^[A-Za-z][A-Za-z .'-]{2,40}$/.test(l) && l.split(/\s+/).length <= 4) || "";
+  const years = yearsOfExperience(text);
+  const lower = text.toLowerCase();
+  const found = Object.keys(CITY).filter((c) => !["Gurugram", "Noida"].includes(c) && CITY[c].some((a) => lower.includes(a)));
+  const india = /india|\+91/.test(lower) || found.length;
+  const locations = [...new Set([...found, ...(india ? ["Bengaluru", "Delhi NCR", "Hyderabad", "Pune", "Mumbai", "Chennai"] : [])])];
+  return { text, name: name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()), email: (text.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [""])[0],
+    skills: findSkills(text), roles: guessRoles(text), years, locations: locations.length ? locations : ["Remote"],
+    remote: "include", country: india ? "India" : "", exclude: years >= 2 ? ["intern", "trainee"] : [], avoid: [] };
+}
+
+async function useResume(text) {
+  if (text.trim().length < 80) return toast("That resume looks empty. Try another file or paste the text.");
+  const keep = S.profile && { remote: S.profile.remote, country: S.profile.country, exclude: S.profile.exclude, avoid: S.profile.avoid };
+  S.profile = { ...buildProfile(text), ...(keep || {}) };
+  save();
+  rescore();
+  show("profile");
+  toast(`Found ${S.profile.skills.length} skills, ${S.profile.years} years of experience. Check your profile, then see your matches.`, 4200);
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  const prog = $("#parseProg");
+  prog.classList.remove("hide"); prog.firstElementChild.style.width = "40%";
+  try {
+    const text = await readFile(file);
+    prog.firstElementChild.style.width = "100%";
+    await useResume(text);
+  } catch (e) {
+    console.error(e);
+    toast("Could not read that file. Try PDF, DOCX or paste the text.");
+  } finally { setTimeout(() => prog.classList.add("hide"), 400); }
+}
+
+// ---------------------------------------------------------------- scoring
+const LEVELS = [[5, /principal|director|head of|\bvp\b|vice president|chief|distinguished|fellow/], [4, /staff|lead\b|architect|manager/],
+  [3, /senior|\bsr\b|\biii\b|sde-?\s?3|\b3\b|level 3/], [2, /\bii\b|sde-?\s?2|\b2\b|mid/], [1, /junior|\bjr\b|associate|entry|graduate|new grad|\bi\b|sde-?\s?1/],
+  [0, /intern|trainee|apprentice/]];
+const jobLevel = (t) => (LEVELS.find(([, rx]) => rx.test(t)) || [2])[0];
+const userLevel = (y) => (y < 2 ? 1 : y < 4 ? 2 : y < 7 ? 3 : y < 11 ? 4 : 5);
+const SYN = [[/\bsde\b|\bswe\b/g, "software engineer"], [/back[- ]end/g, "backend"], [/front[- ]end/g, "frontend"], [/full[- ]?stack/g, "full stack"],
+  [/developer|programmer/g, "engineer"], [/\bml\b/g, "machine learning"], [/\bsr\b\.?|\bjr\b\.?/g, ""]];
+const STOP = new Set(["senior", "junior", "lead", "staff", "principal", "associate", "i", "ii", "iii", "iv", "1", "2", "3", "4", "the", "of", "and", "for", "in", "a", "an", "with", "remote", "hybrid"]);
+const GENERIC = new Set(["engineer", "software", "specialist", "professional", "consultant"]);
+const tokens = (s) => { let t = s.toLowerCase(); for (const [rx, r] of SYN) t = t.replace(rx, r); return t.split(/[^a-z0-9+#.]+/).filter((w) => w && !STOP.has(w)); };
+
+function remoteOk(loc, country) {
+  const l = loc.toLowerCase();
+  if (/worldwide|anywhere|global/.test(l)) return true;
+  if (country && l.includes(country.toLowerCase())) return true;
+  if (/apac|asia/.test(l) && /india|singapore|indonesia|philippines|vietnam|malaysia|thailand|japan|korea|pakistan|bangladesh|sri lanka/i.test(country || "")) return true;
+  return l.replace(/remote|work from home|wfh|home based|\(|\)|[^a-z]/g, "") === "";
+}
+
+function locMatch(job, p) {
+  const l = job.l.toLowerCase();
+  const i = p.locations.findIndex((loc) => loc !== "Remote" && aliases(loc).some((a) => l.includes(a)));
+  if (p.remote === "only") return job.r && remoteOk(job.l, p.country) ? { rank: 0, name: "Remote" } : null;
+  if (i >= 0) return { rank: i, name: p.locations[i] };
+  if (job.r && p.remote !== "exclude" && remoteOk(job.l, p.country)) return { rank: p.locations.length, name: "Remote" };
+  if (p.country && l.includes(p.country.toLowerCase()) && !job.r) return { rank: p.locations.length + 1, name: p.country };
+  return null;
+}
+
+function scoreJob(job, p, roleToks, mySkills, ulevel) {
+  const tl = job.t.toLowerCase();
+  if (p.exclude.some((w) => tl.includes(w.toLowerCase())) || p.avoid.some((c) => job.c.toLowerCase() === c.toLowerCase())) return null;
+  const loc = locMatch(job, p);
+  if (!loc) return null;
+  const matched = job.k.filter((k) => mySkills.has(k));
+  const missing = job.k.filter((k) => !mySkills.has(k));
+  // half "do you have enough of what it asks", half "how much of what it asks do you have"
+  const raw = job.k.length ? 0.5 * Math.min(1, matched.length / Math.min(job.k.length, 8)) + 0.5 * (matched.length / job.k.length) : 0;
+  const conf = Math.min(1, job.k.length / 4); // a job that names one or two skills tells us little: lean toward neutral
+  const skill = conf * raw + (1 - conf) * 0.4;
+  const tt = new Set(tokens(job.t));
+  let title = Math.max(0, ...roleToks.map((rt) => (rt.length ? rt.filter((w) => tt.has(w)).length / rt.length : 0)));
+  if (matched.some((m) => tl.includes(m.toLowerCase()))) title = Math.max(title, 0.6);
+  const jl = jobLevel(tl);
+  let level = jl > ulevel + 1 ? (jl === ulevel + 2 ? 0.4 : 0.05) : jl < ulevel - 1 ? 0.6 : 1;
+  if (job.y != null) level *= job.y > p.years + 2 ? 0.3 : job.y > p.years ? 0.75 : 1;
+  const age = job.d ? (Date.now() - Date.parse(job.d)) / DAY : null;
+  const fresh = age == null ? 0.6 : age <= 3 ? 1 : age <= 7 ? 0.9 : age <= 14 ? 0.75 : age <= 30 ? 0.55 : 0.4;
+  const locS = Math.max(0.4, 1 - loc.rank * 0.09);
+  const total = Math.round(100 * (0.38 * skill + 0.32 * title + 0.12 * locS + 0.12 * level + 0.06 * fresh));
+  return { job, total, parts: { Skills: skill, Role: title, Location: locS, Seniority: level, Freshness: fresh }, matched, missing, loc,
+    above: jl > ulevel + 1 || (job.y != null && job.y > p.years + 1), age };
+}
+
+function rescore() {
+  const p = S.profile;
+  if (!p || !JOBS.length) return;
+  const roleToks = p.roles.map(tokens).filter((t) => t.some((w) => !GENERIC.has(w))); // "Developer" alone would match every engineer title
+  const mine = new Set(p.skills);
+  const ul = userLevel(p.years);
+  SCORED = JOBS.map((j) => scoreJob(j, p, roleToks, mine, ul)).filter(Boolean);
+  renderFilters();
+  applyFilters();
+}
+
+// ---------------------------------------------------------------- filters + list
+function applyFilters(keepShown = false) {
+  const f = S.filters;
+  const q = f.q.trim().toLowerCase();
+  VIEW = SCORED.filter((s) => s.total >= f.min
+    && (!f.age || s.age == null || s.age <= f.age)
+    && !f.offLoc.includes(s.loc.name) && !f.offSrc.includes(s.job.s)
+    && (!f.fitOnly || !s.above)
+    && (f.showHidden || !S.hidden[s.job.i])
+    && (!q || `${s.job.t} ${s.job.c} ${s.job.l} ${s.job.k.join(" ")}`.toLowerCase().includes(q)));
+  const by = { score: (a, b) => b.total - a.total || (a.age ?? 99) - (b.age ?? 99), date: (a, b) => (a.age ?? 999) - (b.age ?? 999),
+    company: (a, b) => a.job.c.localeCompare(b.job.c) };
+  VIEW.sort(by[f.sort]);
+  if (!keepShown) { shown = 0; focus = -1; $("#list").innerHTML = ""; }
+  $("#count").innerHTML = `${VIEW.length.toLocaleString()} <span>matches of ${JOBS.length.toLocaleString()} jobs</span>`;
+  renderActiveChips();
+  renderMore();
+  if (!$("#insights").classList.contains("hide")) renderInsights();
+}
+
+function ring(score) {
+  const c = 2 * Math.PI * 23;
+  const color = score >= 75 ? "var(--good)" : score >= 55 ? "var(--acc)" : "var(--warn)";
+  return `<div class="ring"><svg width="54" height="54"><circle class="bg" cx="27" cy="27" r="23"/><circle class="fg" cx="27" cy="27" r="23"
+    stroke="${color}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - score / 100)}"/></svg><b>${score}</b></div>`;
+}
+
+function ago(age) {
+  if (age == null) return "";
+  return age < 1 ? "today" : age < 2 ? "yesterday" : `${Math.floor(age)}d ago`;
+}
+
+function cardHTML(s, idx) {
+  const j = s.job, tr = S.tracker[j.i];
+  const isNew = prevVisit && j.d && j.d > prevVisit.slice(0, 10);
+  return `<article class="card" data-idx="${idx}" style="animation-delay:${(idx % 25) * 18}ms">
+    ${ring(s.total)}
+    <div><div class="title">${esc(j.t)}</div>
+      <div class="sub">${esc(j.c)} · ${esc(j.l || "—")} · ${ago(s.age)}${isNew ? '<span class="new">NEW</span>' : ""}</div>
+      <div class="chips">${s.matched.slice(0, 6).map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join("")}
+        ${s.missing.slice(0, 3).map((k) => `<span class="chip miss">${esc(k)}</span>`).join("")}
+        <span class="chip src">${esc(SOURCES[j.s] || j.s)}</span>${tr ? `<span class="chip ok">${esc(tr.status)}</span>` : ""}</div></div>
+    <div class="acts">
+      <button data-act="save" class="${tr ? "on" : ""}" title="Save to tracker (s)">★</button>
+      <button data-act="hide" title="${S.hidden[j.i] ? "Unhide" : "Hide"} (x)">${S.hidden[j.i] ? "↺" : "✕"}</button>
+      <button data-act="open" title="Open the posting (o)">↗</button>
+    </div></article>`;
+}
+
+function renderMore() {
+  const list = $("#list");
+  if (!JOBS.length) { list.innerHTML = '<div class="skeleton"></div>'.repeat(6); $("#more").textContent = ""; return; }
+  if (!VIEW.length) {
+    list.innerHTML = `<div class="empty"><b>No matches with these filters</b>Lower the minimum match, widen “Posted”, or add locations and roles in your profile.</div>`;
+    $("#more").textContent = ""; return;
+  }
+  const next = VIEW.slice(shown, shown + 40);
+  list.insertAdjacentHTML("beforeend", next.map((s, i) => cardHTML(s, shown + i)).join(""));
+  shown += next.length;
+  requestAnimationFrame(() => $$(".ring .fg[data-off]", list).forEach((c) => { c.style.strokeDashoffset = c.dataset.off; c.removeAttribute("data-off"); }));
+  $("#more").textContent = shown < VIEW.length ? "Loading more…" : `That's all ${VIEW.length.toLocaleString()} matches.`;
+}
+
+function counted(key) {
+  const c = {};
+  for (const s of SCORED) if (s.total >= S.filters.min) c[key(s)] = (c[key(s)] || 0) + 1;
+  return c;
+}
+
+function renderFilters() {
+  const f = S.filters;
+  $("#q").value = f.q; $("#min").value = f.min; $("#minVal").textContent = `${f.min}+`;
+  $$("#age button").forEach((b) => b.classList.toggle("on", +b.dataset.v === f.age));
+  $("#fitOnly").checked = f.fitOnly; $("#showHidden").checked = f.showHidden; $("#sort").value = f.sort;
+  const lc = counted((s) => s.loc.name), sc = counted((s) => s.job.s);
+  const locNames = [...(S.profile?.locations || []), "Remote", S.profile?.country].filter((x, i, a) => x && a.indexOf(x) === i && lc[x] !== undefined);
+  $("#fLoc").innerHTML = locNames.map((n) => `<label class="check"><input type="checkbox" data-loc="${esc(n)}" ${f.offLoc.includes(n) ? "" : "checked"}> ${esc(n)}<span class="n">${lc[n] || 0}</span></label>`).join("") || '<small style="color:var(--dim)">None yet</small>';
+  $("#fSrc").innerHTML = Object.entries(sc).sort((a, b) => b[1] - a[1]).map(([s, n]) =>
+    `<label class="check"><input type="checkbox" data-src="${esc(s)}" ${f.offSrc.includes(s) ? "" : "checked"}> ${esc(SOURCES[s] || s)}<span class="n">${n}</span></label>`).join("");
+}
+
+function renderActiveChips() {
+  const f = S.filters, chips = [];
+  if (f.q) chips.push([`“${f.q}”`, () => (f.q = "")]);
+  f.offLoc.forEach((l) => chips.push([`no ${l}`, () => (f.offLoc = f.offLoc.filter((x) => x !== l))]));
+  f.offSrc.forEach((s) => chips.push([`no ${SOURCES[s] || s}`, () => (f.offSrc = f.offSrc.filter((x) => x !== s))]));
+  if (f.fitOnly) chips.push(["at my level", () => (f.fitOnly = false)]);
+  const box = $("#activeChips");
+  box.innerHTML = chips.map(([t], i) => `<span class="chip x" data-i="${i}">${esc(t)} ✕</span>`).join("");
+  $$(".chip", box).forEach((el) => el.onclick = () => { chips[+el.dataset.i][1](); save(); renderFilters(); applyFilters(); });
+}
+
+// ---------------------------------------------------------------- tracker actions
+const STATUSES = [["saved", "Saved"], ["applied", "Applied"], ["interview", "Interview"], ["offer", "Offer"], ["rejected", "Rejected"]];
+
+function track(job, status) {
+  const prev = S.tracker[job.i];
+  if (prev && status === "saved" && prev.status === "saved") { delete S.tracker[job.i]; save(); toast("Removed from tracker"); return refreshAfterTrack(); }
+  S.tracker[job.i] = { ...(prev || { id: job.i, t: job.t, c: job.c, l: job.l, u: job.u, s: job.s, added: today(), notes: "" }), status, updated: today() };
+  if (status === "applied" && !S.tracker[job.i].follow) S.tracker[job.i].follow = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
+  save();
+  toast(status === "applied" ? "Marked applied · follow-up reminder in 7 days" : `Saved · ${job.c}`);
+  refreshAfterTrack();
+}
+
+function refreshAfterTrack() {
+  const due = Object.values(S.tracker).filter((t) => t.follow && t.follow <= today() && ["applied", "interview"].includes(t.status)).length;
+  const b = $("#trackBadge");
+  b.textContent = due; b.classList.toggle("hide", !due);
+  $$("#list .card").forEach((el) => { const s = VIEW[+el.dataset.idx]; if (s) el.outerHTML = cardHTML(s, +el.dataset.idx); });
+  $(`#list .card[data-idx="${focus}"]`)?.classList.add("focus");
+  requestAnimationFrame(() => $$(".ring .fg[data-off]").forEach((c) => { c.style.transition = "none"; c.style.strokeDashoffset = c.dataset.off; c.removeAttribute("data-off"); }));
+  if (!$("#tracker").classList.contains("hide")) renderBoard();
+}
+
+function hideJob(job) {
+  if (S.hidden[job.i]) delete S.hidden[job.i]; else S.hidden[job.i] = 1;
+  save();
+  toast(S.hidden[job.i] ? "Hidden. Turn on “Show hidden jobs” to see it again." : "Unhidden");
+  applyFilters(true);
+  const el = $(`#list .card[data-idx="${VIEW.findIndex((s) => s.job.i === job.i)}"]`);
+  $$("#list .card").forEach((c) => { const s = VIEW[+c.dataset.idx]; if (!s || (S.hidden[s.job.i] && !S.filters.showHidden)) c.remove(); });
+  void el;
+}
+
+// ---------------------------------------------------------------- drawer
+function openDrawer(html) { $("#drawer").innerHTML = html; $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); $("#drawer").scrollTop = 0; }
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
+
+function coverNote(s) {
+  const p = S.profile, j = s.job;
+  const skills = s.matched.slice(0, 5).join(", ");
+  return `Hi,\n\nI'm interested in the ${j.t} role at ${j.c}. I have ${p.years}+ years of experience${skills ? ` working with ${skills}` : ""}, and the role looks like a strong match for what I do.\n\nI've attached my resume. I'd be glad to talk about how I can help the team.\n\nThanks,\n${p.name || ""}${p.email ? `\n${p.email}` : ""}`;
+}
+
+function showJob(s) {
+  const j = s.job, tr = S.tracker[j.i];
+  const bars = Object.entries(s.parts).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="t"><i data-w="${Math.round(v * 100)}"></i></div><span>${Math.round(v * 100)}%</span></div>`).join("");
+  openDrawer(`<div class="dhead"><div class="row" style="justify-content:space-between"><span class="chip src">${esc(SOURCES[j.s] || j.s)}</span><button class="icon-btn" data-close>✕</button></div>
+      <h2>${esc(j.t)}</h2><div class="sub">${esc(j.c)} · ${esc(j.l || "—")} · ${ago(s.age)}${j.y != null ? ` · asks ${j.y}+ yrs` : ""}</div>
+      <div class="row" style="margin-top:12px"><a class="btn pri" href="${esc(j.u)}" target="_blank" rel="noopener">Open posting ↗</a>
+        <button class="btn" data-st="saved">${tr ? "★ " + esc(tr.status) : "☆ Save"}</button><button class="btn" data-st="applied">✓ Applied</button></div></div>
+    <div class="dbody">
+      <div class="row" style="gap:14px;align-items:center">${ring(s.total)}<div style="flex:1"><div class="bars">${bars}</div></div></div>
+      <h4>Your skills it asks for (${s.matched.length})</h4><div class="chips">${s.matched.map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join("") || '<span class="chip">None detected</span>'}</div>
+      <h4>Skills it asks for that your resume doesn't show (${s.missing.length})</h4><div class="chips">${s.missing.map((k) => `<span class="chip miss">${esc(k)}</span>`).join("") || '<span class="chip">None</span>'}</div>
+      ${j.x ? `<h4>From the posting</h4><div class="summary">${esc(j.x)}</div>` : ""}
+      <h4>Reach out</h4>
+      <textarea class="box" id="note">${esc(coverNote(s))}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="copyNote">Copy note</button>
+        <a class="btn sm" id="mailNote" href="#">Open in email</a>
+        <a class="btn sm" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(j.c + " recruiter")}">Find recruiters on LinkedIn ↗</a></div>
+      <h4>AI fit analysis</h4>
+      <div class="ai" id="aiBox">${S.settings.apiKey
+        ? `<p style="margin-top:0;color:var(--soft);font-size:13px">Claude reads your resume and this job, then gives a fit verdict, resume tips and a cover note. For a sharper answer, paste the full job description.</p>
+           <textarea class="box" id="jdText" placeholder="Optional: paste the full job description"></textarea><button class="btn pri sm" id="aiGo" style="margin-top:8px">Analyse with Claude</button>`
+        : `<p style="margin:0;color:var(--soft);font-size:13px">Add your own Claude API key in <a href="#" data-settings>Settings</a> to get a fit verdict, resume tips and a cover note for this job.</p>`}</div>
+    </div>`);
+  requestAnimationFrame(() => {
+    $$("#drawer .bar i").forEach((i) => (i.style.width = i.dataset.w + "%"));
+    $$("#drawer .ring .fg[data-off]").forEach((c) => (c.style.strokeDashoffset = c.dataset.off));
+  });
+  $("#drawer [data-close]").onclick = closeDrawer;
+  $$("#drawer [data-st]").forEach((b) => b.onclick = () => { track(j, b.dataset.st); showJob(s); });
+  $("#copyNote").onclick = () => navigator.clipboard.writeText($("#note").value).then(() => toast("Copied"));
+  $("#mailNote").onclick = (e) => { e.preventDefault(); location.href = `mailto:?subject=${encodeURIComponent(`Application: ${j.t}`)}&body=${encodeURIComponent($("#note").value)}`; };
+  const st = $("#drawer [data-settings]"); if (st) st.onclick = (e) => { e.preventDefault(); showSettings(); };
+  const go = $("#aiGo"); if (go) go.onclick = () => analyse(s);
+}
+
+// ---------------------------------------------------------------- AI (optional, the user's own key)
+const AI_SCHEMA = { type: "object", additionalProperties: false, required: ["fit_score", "verdict", "strengths", "gaps", "resume_tips", "cover_note"],
+  properties: { fit_score: { type: "integer" }, verdict: { type: "string" }, strengths: { type: "array", items: { type: "string" } },
+    gaps: { type: "array", items: { type: "string" } }, resume_tips: { type: "array", items: { type: "string" } }, cover_note: { type: "string" } } };
+
+async function analyse(s) {
+  const box = $("#aiBox"), j = s.job;
+  const jd = $("#jdText")?.value.trim() || j.x;
+  box.innerHTML = `<div class="progress"><i style="width:60%;animation:sh 1.2s infinite"></i></div><small style="color:var(--dim)">Asking ${esc(S.settings.model)}…</small>`;
+  let Anthropic;
+  try {
+    ({ default: Anthropic } = await import("https://esm.sh/@anthropic-ai/sdk"));
+    const client = new Anthropic({ apiKey: S.settings.apiKey, dangerouslyAllowBrowser: true });
+    const prompt = `You help a job seeker decide whether to apply and how. Use only facts from the resume; never invent experience.
+Return: fit_score 0-100 (chance of an interview), a one-paragraph verdict, 3-5 strengths for this job, 2-4 gaps or risks,
+3-5 concrete resume tips for this application (which existing experience to move up or reword), and a short cover note (under 150 words) in the candidate's voice.
+
+RESUME:
+${S.profile.text}
+
+JOB: ${j.t} at ${j.c} (${j.l})
+${jd}`;
+    const params = { model: S.settings.model, max_tokens: 16000, messages: [{ role: "user", content: prompt }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: AI_SCHEMA } } };
+    const withFallback = S.settings.model !== "claude-haiku-5-5"; // Haiku has no server-side fallback
+    const res = withFallback
+      ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" })
+      : await client.messages.create(params);
+    if (res.stop_reason === "refusal") throw new Error("Claude declined this request.");
+    const r = JSON.parse(res.content.find((b) => b.type === "text")?.text || "{}");
+    const li = (a) => `<ul>${(a || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    box.innerHTML = `<div class="row" style="gap:12px">${ring(Math.max(0, Math.min(100, r.fit_score | 0)))}<p style="flex:1;margin:0">${esc(r.verdict)}</p></div>
+      <h4>Strengths</h4>${li(r.strengths)}<h4>Gaps</h4>${li(r.gaps)}<h4>Resume tips</h4>${li(r.resume_tips)}
+      <h4>Cover note</h4><pre>${esc(r.cover_note)}</pre><button class="btn sm" id="useAiNote">Use this note</button>`;
+    requestAnimationFrame(() => $$("#aiBox .ring .fg[data-off]").forEach((c) => (c.style.strokeDashoffset = c.dataset.off)));
+    $("#useAiNote").onclick = () => { $("#note").value = r.cover_note; toast("Cover note updated"); };
+  } catch (e) {
+    console.error(e);
+    const msg = Anthropic && e instanceof Anthropic.AuthenticationError ? "Your API key was rejected. Check it in Settings."
+      : Anthropic && e instanceof Anthropic.RateLimitError ? "Rate limited by the API. Try again in a minute."
+      : Anthropic && e instanceof Anthropic.APIConnectionError ? "Could not reach the Claude API. Check your connection."
+      : Anthropic && e instanceof Anthropic.APIError ? `Claude API error: ${e.message}` : e.message;
+    box.innerHTML = `<p style="color:var(--bad);margin:0">${esc(msg)}</p>`;
+  }
+}
+
+function showSettings() {
+  const st = S.settings;
+  openDrawer(`<div class="dhead"><div class="row" style="justify-content:space-between"><h2>Settings</h2><button class="icon-btn" data-close>✕</button></div></div>
+    <div class="dbody">
+      <h4>AI analysis (optional)</h4>
+      <p style="color:var(--soft);font-size:13px">Paste your own Claude API key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. It is stored only in this browser and sent only to Anthropic, together with your resume and the job you analyse. Usage is billed to your Anthropic account.</p>
+      <label class="f">API key</label><input class="txt" type="password" id="apiKey" value="${esc(st.apiKey)}" placeholder="sk-ant-…" autocomplete="off">
+      <label class="f">Model</label><select id="model" style="width:100%">
+        <option value="claude-opus-5-5">Claude Opus 5.5 (best)</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cheaper)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest, fastest)</option></select>
+      <div class="row" style="margin-top:12px"><button class="btn pri sm" id="saveKey">Save</button><button class="btn sm" id="dropKey">Remove key</button></div>
+      <h4>Your data</h4>
+      <p style="color:var(--soft);font-size:13px">Your profile, tracker and hidden jobs are saved in this browser only. Export them to move to another device.</p>
+      <div class="row"><button class="btn sm" id="exp2">Export data</button><button class="btn sm" id="wipe" style="border-color:var(--bad)">Delete everything</button></div>
+    </div>`);
+  $("#model").value = st.model;
+  $("#drawer [data-close]").onclick = closeDrawer;
+  $("#saveKey").onclick = () => { st.apiKey = $("#apiKey").value.trim(); st.model = $("#model").value; save(); toast("Saved"); closeDrawer(); };
+  $("#dropKey").onclick = () => { st.apiKey = ""; save(); toast("Key removed"); showSettings(); };
+  $("#exp2").onclick = exportData;
+  $("#wipe").onclick = () => { if (confirm("Delete your profile, tracker and settings from this browser?")) { localStorage.removeItem(KEY); location.reload(); } };
+}
+
+// ---------------------------------------------------------------- insights
+function hbars(el, rows, cls, onClick) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  el.innerHTML = rows.map(([k, n]) => `<div class="hbar ${cls}" data-k="${esc(k)}"><span>${esc(k)}</span><div class="t"><i data-w="${(100 * n) / max}"></i></div><span>${n}</span></div>`).join("")
+    || '<small style="color:var(--dim)">Nothing yet</small>';
+  requestAnimationFrame(() => $$("i[data-w]", el).forEach((i) => (i.style.width = i.dataset.w + "%")));
+  $$(".hbar", el).forEach((b) => b.onclick = () => onClick(b.dataset.k));
+}
+
+function countUp(el, to, suffix = "") {
+  const t0 = performance.now();
+  const step = (t) => { const k = Math.min(1, (t - t0) / 700); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString() + suffix; if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+function renderInsights() {
+  const good = VIEW; // the same jobs the Matches tab shows, with every filter applied
+  const fresh = good.filter((s) => s.age != null && s.age <= 7).length;
+  const top = [...good].sort((a, b) => b.total - a.total).slice(0, 50);
+  const avg = top.length ? Math.round(top.reduce((a, s) => a + s.total, 0) / top.length) : 0;
+  $("#kpis").innerHTML = [["Good matches", good.length, ""], ["New this week", fresh, ""], ["Avg score, top 50", avg, ""], ["Companies", new Set(good.map((s) => s.job.c)).size, ""]]
+    .map(([l], i) => `<div class="kpi"><b id="kpi${i}">0</b><span>${l}</span></div>`).join("");
+  [good.length, fresh, avg, new Set(good.map((s) => s.job.c)).size].forEach((v, i) => countUp($(`#kpi${i}`), v));
+  const tally = (f) => { const c = {}; for (const s of good) for (const k of f(s)) c[k] = (c[k] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const filterTo = (q) => { S.filters.q = q; save(); renderFilters(); applyFilters(); show("matches"); };
+  hbars($("#gaps"), tally((s) => s.missing).slice(0, 10), "gap", filterTo);
+  hbars($("#strengths"), tally((s) => s.matched).slice(0, 10), "", filterTo);
+  hbars($("#places"), tally((s) => [s.loc.name]).slice(0, 8), "", (k) => {
+    S.filters.offLoc = [...new Set([...(S.profile.locations), "Remote", S.profile.country])].filter((x) => x && x !== k); save(); renderFilters(); applyFilters(); show("matches"); });
+  hbars($("#companies"), tally((s) => [s.job.c]).slice(0, 12), "", filterTo);
+  const buckets = Array(10).fill(0);
+  for (const s of SCORED) buckets[Math.min(9, Math.floor(s.total / 10))]++;
+  const mx = Math.max(1, ...buckets);
+  $("#hist").innerHTML = buckets.map((n, i) => `<div data-h="${(100 * n) / mx}"><em>${n}</em><span>${i * 10}</span></div>`).join("");
+  requestAnimationFrame(() => $$("#hist div").forEach((d) => (d.style.height = d.dataset.h + "%")));
+}
+
+// ---------------------------------------------------------------- tracker board
+function renderBoard() {
+  const items = Object.values(S.tracker);
+  $("#tCount").innerHTML = `${items.length} <span>tracked</span>`;
+  $("#board").innerHTML = STATUSES.map(([k, label]) => {
+    const col = items.filter((t) => t.status === k).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
+    return `<div class="col" data-st="${k}"><h4>${label}<span>${col.length}</span></h4>${col.map((t) => {
+      const due = t.follow && ["applied", "interview"].includes(k);
+      return `<div class="tcard" draggable="true" data-id="${esc(t.id)}"><b>${esc(t.t)}</b><div style="color:var(--soft)">${esc(t.c)}</div>
+        ${due ? `<div class="due ${t.follow <= today() ? "late" : ""}">Follow up ${t.follow <= today() ? "now" : "on " + t.follow}</div>` : ""}
+        <div class="row" style="margin-top:6px;gap:6px"><a class="chip" href="${esc(t.u)}" target="_blank" rel="noopener">posting ↗</a>
+          <span class="chip x" data-notes>notes</span><span class="chip x" data-del>remove</span></div>
+        <textarea placeholder="Notes: contacts, interview dates…">${esc(t.notes)}</textarea>
+        ${due ? `<input type="date" value="${esc(t.follow)}" class="txt" style="margin-top:6px;font-size:12px;padding:4px 6px">` : ""}</div>`;
+    }).join("")}</div>`;
+  }).join("");
+  $$("#board .tcard").forEach((el) => {
+    const t = S.tracker[el.dataset.id];
+    el.ondragstart = (e) => { e.dataTransfer.setData("text/plain", t.id); el.classList.add("drag"); };
+    el.ondragend = () => el.classList.remove("drag");
+    $("[data-notes]", el).onclick = () => el.classList.toggle("edit");
+    $("[data-del]", el).onclick = () => { delete S.tracker[t.id]; save(); renderBoard(); refreshAfterTrack(); };
+    $("textarea", el).onchange = (e) => { t.notes = e.target.value; save(); };
+    const d = $("input[type=date]", el); if (d) d.onchange = () => { t.follow = d.value; save(); refreshAfterTrack(); };
+  });
+  $$("#board .col").forEach((col) => {
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add("over"); };
+    col.ondragleave = () => col.classList.remove("over");
+    col.ondrop = (e) => {
+      e.preventDefault(); col.classList.remove("over");
+      const t = S.tracker[e.dataTransfer.getData("text/plain")];
+      if (!t || t.status === col.dataset.st) return;
+      t.status = col.dataset.st; t.updated = today();
+      if (t.status === "applied" && !t.follow) t.follow = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
+      save(); renderBoard(); refreshAfterTrack();
+      toast(`Moved to ${STATUSES.find(([k]) => k === t.status)[1]}${t.status === "offer" ? " 🎉" : ""}`);
+    };
+  });
+}
+
+function exportData() {
+  const data = { ...S, settings: { ...S.settings, apiKey: "" } };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+  a.download = `jobradar-${today()}.json`; a.click();
+}
+
+// ---------------------------------------------------------------- profile editor
+function chipEditor(box, input, list, onChange) {
+  const draw = () => {
+    $$(".chip", box).forEach((c) => c.remove());
+    input.insertAdjacentHTML("beforebegin", list.map((v, i) => `<span class="chip x" data-i="${i}">${esc(v)} ✕</span>`).join(""));
+    $$(".chip", box).forEach((c) => c.onclick = () => { list.splice(+c.dataset.i, 1); draw(); onChange(); });
+  };
+  input.onkeydown = (e) => {
+    if ((e.key === "Enter" || e.key === ",") && input.value.trim()) {
+      e.preventDefault();
+      const v = input.value.trim().replace(/,$/, "");
+      if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) list.push(ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) || v);
+      input.value = ""; draw(); onChange();
+    } else if (e.key === "Backspace" && !input.value && list.length) { list.pop(); draw(); onChange(); }
+  };
+  input.onchange = () => { if (ALL_SKILLS.includes(input.value)) input.onkeydown({ key: "Enter", preventDefault() {} }); };
+  draw();
+}
+
+let rescoreTimer;
+const profileChanged = () => { save(); clearTimeout(rescoreTimer); rescoreTimer = setTimeout(rescore, 250); };
+
+function renderProfile() {
+  const p = S.profile;
+  $("#pName").innerHTML = `${esc(p.name || "Your profile")} <span>${p.skills.length} skills · ${p.years} yrs</span>`;
+  chipEditor($("#skillsIn"), $("#skillAdd"), p.skills, () => { profileChanged(); $("#pName span").textContent = `${p.skills.length} skills · ${p.years} yrs`; });
+  chipEditor($("#rolesIn"), $("#roleAdd"), p.roles, profileChanged);
+  chipEditor($("#exIn"), $("#exAdd"), p.exclude, profileChanged);
+  chipEditor($("#avoidIn"), $("#avoidAdd"), p.avoid, profileChanged);
+  $("#yrs").value = p.years; $("#yrsVal").textContent = p.years;
+  $("#yrs").oninput = () => { p.years = +$("#yrs").value; $("#yrsVal").textContent = p.years; profileChanged(); };
+  $$("#remoteMode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === p.remote); b.onclick = () => { p.remote = b.dataset.v; renderProfile(); profileChanged(); }; });
+  $("#country").value = p.country || ""; $("#country").onchange = () => { p.country = $("#country").value.trim(); profileChanged(); };
+  $("#resumeText").value = p.text; $("#resumeText").onchange = () => { p.text = $("#resumeText").value; save(); };
+  const locs = $("#locs");
+  locs.innerHTML = p.locations.map((l, i) => `<div class="loc" draggable="true" data-i="${i}"><span class="rank">${i + 1}</span>${esc(l)}<button title="Remove">✕</button></div>`).join("");
+  let from = null;
+  $$(".loc", locs).forEach((el) => {
+    el.ondragstart = () => (from = +el.dataset.i);
+    el.ondragover = (e) => e.preventDefault();
+    el.ondrop = () => { const [m] = p.locations.splice(from, 1); p.locations.splice(+el.dataset.i, 0, m); renderProfile(); profileChanged(); };
+    $("button", el).onclick = () => { p.locations.splice(+el.dataset.i, 1); renderProfile(); profileChanged(); };
+  });
+  $("#locAddBtn").onclick = () => { const v = $("#locAdd").value.trim(); if (v && !p.locations.includes(v)) { p.locations.push(v); $("#locAdd").value = ""; renderProfile(); profileChanged(); } };
+}
+
+// ---------------------------------------------------------------- navigation, keys, boot
+function show(tab) {
+  if (!S.profile && tab !== "onboard") tab = "onboard";
+  for (const id of ["onboard", "matches", "insights", "tracker", "profile"]) $("#" + id).classList.toggle("hide", id !== tab);
+  $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#tabs").classList.toggle("hide", tab === "onboard");
+  if (tab === "insights") renderInsights();
+  if (tab === "tracker") renderBoard();
+  if (tab === "profile") renderProfile();
+  if (tab !== "onboard") history.replaceState(null, "", "#" + tab);
+  window.scrollTo({ top: 0 });
+}
+
+function setFocus(i) {
+  const cards = $$("#list .card");
+  if (!cards.length) return;
+  focus = Math.max(0, Math.min(cards.length - 1, i));
+  cards.forEach((c) => c.classList.remove("focus"));
+  cards[focus].classList.add("focus");
+  cards[focus].scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (focus >= cards.length - 3 && shown < VIEW.length) renderMore();
+}
+
+function keys() {
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input,textarea,select")) { if (e.key === "Escape") e.target.blur(); return; }
+    const s = VIEW[focus];
+    const k = e.key;
+    if (k === "Escape") { closeDrawer(); $(".keys")?.remove(); }
+    else if (k === "/") { e.preventDefault(); show("matches"); $("#q").focus(); }
+    else if (k === "j") setFocus(focus + 1);
+    else if (k === "k") setFocus(focus - 1);
+    else if ((k === "Enter") && s) showJob(s);
+    else if (k === "o" && s) window.open(s.job.u, "_blank", "noopener");
+    else if (k === "s" && s) track(s.job, "saved");
+    else if (k === "a" && s) track(s.job, "applied");
+    else if (k === "x" && s) hideJob(s.job);
+    else if (["1", "2", "3", "4"].includes(k) && S.profile) show(["matches", "insights", "tracker", "profile"][+k - 1]);
+    else if (k === "?") showKeys();
+  });
+}
+
+function showKeys() {
+  if ($(".keys")) return $(".keys").remove();
+  const d = document.createElement("div");
+  d.className = "keys";
+  d.innerHTML = `<div><h3 style="margin-top:0">Keyboard shortcuts</h3>${[["/", "Search"], ["j / k", "Next / previous job"], ["Enter", "Open details"], ["o", "Open the posting"],
+    ["s", "Save to tracker"], ["a", "Mark applied"], ["x", "Hide job"], ["1–4", "Switch tab"], ["Esc", "Close"]].map(([a, b]) => `<div class="row" style="justify-content:space-between;margin:6px 0"><kbd>${a}</kbd><span>${b}</span></div>`).join("")}</div>`;
+  d.onclick = () => d.remove();
+  document.body.append(d);
+}
+
+async function loadJobs() {
+  const res = await fetch("data/jobs.json");
+  const total = +res.headers.get("content-length") || 0;
+  const reader = res.body.getReader();
+  const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    $("#freshness").textContent = `Loading jobs… ${total ? Math.round((100 * got) / total) + "%" : (got / 1e6).toFixed(1) + " MB"}`;
+  }
+  META = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  JOBS = META.jobs;
+  const hours = Math.max(0, Math.round((Date.now() - Date.parse(META.generated)) / 3600000));
+  $("#freshness").textContent = `${JOBS.length.toLocaleString()} jobs · ${META.companies} companies + job boards · updated ${hours < 1 ? "just now" : hours + "h ago"}`;
+}
+
+function wire() {
+  $$("#tabs button").forEach((b) => b.onclick = () => show(b.dataset.tab));
+  $("#themeBtn").onclick = () => { S.settings.theme = S.settings.theme === "light" ? "dark" : "light"; document.documentElement.classList.toggle("light", S.settings.theme === "light"); save(); };
+  $("#settingsBtn").onclick = showSettings;
+  $("#keysBtn").onclick = showKeys;
+  $("#scrim").onclick = closeDrawer;
+  const drop = $("#drop");
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
+  $("#pickFile").onclick = (e) => { e.preventDefault(); $("#file").click(); };
+  $("#file").onchange = (e) => handleFile(e.target.files[0]);
+  $("#file2").onchange = (e) => handleFile(e.target.files[0]);
+  $("#toMatches").onclick = () => show("matches");
+  $("#moreFilters").onclick = () => { const open = $("#filters").classList.toggle("open"); $("#moreFilters").textContent = open ? "Fewer filters ▴" : "More filters ▾"; };
+  $("#pasteGo").onclick = () => useResume($("#pasteText").value);
+  $("#resetBtn").onclick = () => { if (confirm("Remove your resume and profile from this browser? Your tracker stays.")) { S.profile = null; save(); show("onboard"); } };
+  const f = S.filters;
+  let qt; $("#q").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { f.q = e.target.value; save(); applyFilters(); }, 150); };
+  $("#min").oninput = (e) => { f.min = +e.target.value; $("#minVal").textContent = `${f.min}+`; save(); applyFilters(); };
+  $("#min").onchange = () => renderFilters();
+  $$("#age button").forEach((b) => b.onclick = () => { f.age = +b.dataset.v; save(); renderFilters(); applyFilters(); });
+  $("#fitOnly").onchange = (e) => { f.fitOnly = e.target.checked; save(); applyFilters(); };
+  $("#showHidden").onchange = (e) => { f.showHidden = e.target.checked; save(); applyFilters(); };
+  $("#sort").onchange = (e) => { f.sort = e.target.value; save(); applyFilters(); };
+  $("#filters").addEventListener("change", (e) => {
+    const t = e.target, toggle = (arr, v) => (t.checked ? arr.filter((x) => x !== v) : [...arr, v]);
+    if (t.dataset.loc) { f.offLoc = toggle(f.offLoc, t.dataset.loc); save(); applyFilters(); }
+    if (t.dataset.src) { f.offSrc = toggle(f.offSrc, t.dataset.src); save(); applyFilters(); }
+  });
+  $("#list").addEventListener("click", (e) => {
+    const card = e.target.closest(".card"); if (!card) return;
+    const s = VIEW[+card.dataset.idx]; focus = +card.dataset.idx;
+    const act = e.target.closest("button")?.dataset.act;
+    if (act === "save") track(s.job, "saved");
+    else if (act === "hide") hideJob(s.job);
+    else if (act === "open") window.open(s.job.u, "_blank", "noopener");
+    else showJob(s);
+  });
+  new IntersectionObserver((es) => es[0].isIntersecting && shown && shown < VIEW.length && renderMore(), { rootMargin: "600px" }).observe($("#more"));
+  $("#exportBtn").onclick = exportData;
+  $("#importFile").onchange = async (e) => {
+    try {
+      const d = JSON.parse(await e.target.files[0].text());
+      Object.assign(S.tracker, d.tracker || {}); Object.assign(S.hidden, d.hidden || {}); if (d.profile && !S.profile) S.profile = d.profile;
+      save(); toast("Imported"); rescore(); renderBoard();
+    } catch { toast("That file is not a JobRadar export"); }
+  };
+  window.addEventListener("beforeunload", () => { S.lastVisit = new Date().toISOString(); save(); });
+}
+
+async function boot() {
+  wire(); keys();
+  await loadSkills();
+  const want = location.hash.slice(1);
+  show(S.profile ? (["matches", "insights", "tracker", "profile"].includes(want) ? want : "matches") : "onboard");
+  renderMore();
+  try { await loadJobs(); } catch (e) { console.error(e); $("#freshness").textContent = "Could not load jobs"; toast("Could not load the jobs list. Refresh to try again."); return; }
+  refreshAfterTrack();
+  rescore();
+  if (!S.profile) renderMore();
+}
+boot();

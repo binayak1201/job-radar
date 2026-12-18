@@ -1,0 +1,26 @@
+# Probe hits that turned out to be a different company with the same board name
+Automation Anywhere
+Census
+Dailyhunt
+Element
+Fi Money
+Ghost
+Google
+Groww Mutual Fund
+LinkedIn
+Meta
+Mosaic Wellness
+Navi
+Neon
+OneCard
+Paytm Money
+Pine Labs
+Porter
+Ramp
+Remote
+ServiceNow
+Slice
+Superset
+Superset Preset
+Tiger Analytics
+Wise

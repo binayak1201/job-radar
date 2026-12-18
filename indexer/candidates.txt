@@ -1,0 +1,428 @@
+# Company | optional slugs. Companies with no public job board (Workday, own portals) are reported and skipped.
+# --- India: fintech
+Razorpay | razorpaysoftwareprivatelimited razorpay
+Paytm
+PhonePe
+CRED | dreamplug
+Groww | groww billionbrains
+Zerodha
+Slice | slice sliceit
+Jupiter | jupitermoney
+Fi Money | epifi fimoney
+Navi
+BharatPe
+Pine Labs | pinelabs
+PayU | payu payuindia
+MobiKwik
+Cashfree | cashfreepayments cashfree
+Juspay
+Smallcase
+INDmoney | indmoney finzoom
+Upstox
+Zeta | zeta zetasuite
+Perfios
+M2P Fintech | m2pfintech
+Setu
+Open Financial | open openfinancial
+Jar | jar jarapp
+KreditBee
+Lendingkart
+OneCard | onecard fpl
+Acko
+Digit Insurance | godigit
+PolicyBazaar | policybazaar pbfintech
+Coinswitch | coinswitch
+CoinDCX
+# --- India: commerce, consumer, mobility
+Flipkart
+Meesho
+Swiggy
+Zomato
+Zepto | zepto zeptonow
+Blinkit
+BigBasket
+Nykaa
+Lenskart
+Myntra
+Urban Company | urbancompany
+Ola | ola olacabs
+Rapido
+Cars24
+Spinny
+CarDekho | cardekho girnarsoft
+Delhivery
+Shiprocket
+Porter | porter theporter
+Licious
+Dunzo
+Udaan
+Purplle
+FirstCry
+Mamaearth | honasa
+boAt | boat boatlifestyle
+OYO | oyo oyorooms
+MakeMyTrip
+Ixigo
+EaseMyTrip
+Snapdeal
+ShareChat
+Dream Sports | dreamsports dream11
+MPL | mpl mobilepremierleague
+Games24x7
+Glance
+InMobi
+Dailyhunt | verse versemedia
+Pocket FM | pocketfm
+Kuku FM | kukufm
+# --- India: SaaS and B2B
+Freshworks | Freshworks
+Zoho
+Chargebee
+Postman | getpostman postman postmanlabs
+BrowserStack
+Hasura
+Atlan
+Druva
+Icertis
+Whatfix
+MindTickle
+Darwinbox
+Leadsquared
+CleverTap
+MoEngage
+WebEngage
+Exotel
+Gupshup
+Yellow.ai | yellowai
+Haptik
+Uniphore
+Sprinklr
+Innovaccer
+Zenoti
+HighRadius
+Tekion
+Capillary | capillarytech capillary
+Netcore | netcore netcorecloud
+Wingify | wingify vwo
+Kissflow
+Zluri
+Rocketlane
+Hevo Data | hevodata hevo
+Signzy
+Sprinto
+Spyne
+Plum | plum plumhq
+Rippling
+Deel
+Mosaic Wellness | mosaicwellness
+Scaler | scaler interviewbit
+upGrad
+Unacademy
+Physics Wallah | physicswallah pw
+Vedantu
+Classplus
+Testbook
+Eruditus | eruditus emeritus
+Simplilearn
+Byju's | byjus
+HackerRank
+HackerEarth
+Turing
+Toptal
+Uplers
+LambdaTest | lambdatest
+Pepper Content | peppercontent
+Practo
+PharmEasy
+Tata 1mg | tata1mg 1mg
+Cult.fit | cultfit curefit
+HealthifyMe | healthifyme
+Innoviti
+Ather Energy | atherenergy
+Ola Electric | olaelectric
+Rategain
+Nagarro
+Zinnia
+Info Edge | infoedge
+Airtel | airtel airtelxlabs
+Jio | jio jioplatforms
+Paytm Money | paytmmoney
+Nutanix
+Commvault
+Cohesity
+Rubrik
+PubMatic
+MediaNet | medianet
+Sigmoid
+Tiger Analytics | tigeranalytics
+Fractal | fractal fractalanalytics
+LatentView | latentview
+Mu Sigma | musigma
+Quantiphi
+Thoughtworks
+Publicis Sapient | publicissapient
+Nium
+Instamojo
+Khatabook
+OkCredit
+Vyapar
+DealShare
+Country Delight | countrydelight
+Rebel Foods | rebelfoods
+Sugar Cosmetics | sugarcosmetics
+Pratilipi
+Eloelo
+Apna | apna apnatime
+WorkIndia
+Superset | superset joinsuperset
+Masai | masaischool
+Newton School | newtonschool
+Groww Mutual Fund | growwmf
+Zepto Cafe | zeptocafe
+Ninjacart
+DeHaat
+Jumbotail
+Bizongo
+OfBusiness
+Zetwerk
+Moglix
+Infra.Market | inframarket
+Vegrow
+Arya | arya aryaag
+Agrostar
+Treebo
+Zostel
+Stashfin
+Fibe | fibe earlysalary
+Kissht
+Freo | freo moneytap
+Avail Finance | availfinance
+GoKwik
+Simpl | simpl getsimpl
+Razorpay X | razorpayx
+Unicommerce
+Increff
+Locus | locus locusdotsh
+FarEye | fareye
+LogiNext | loginext
+Shadowfax
+Ecom Express | ecomexpress
+Xpressbees
+# --- Global with India offices / product companies
+Google
+Microsoft
+Amazon
+Atlassian
+Adobe
+Salesforce
+Intuit
+Uber
+Walmart Global Tech | walmart
+Visa
+Mastercard
+American Express | amex americanexpress
+PayPal
+Stripe
+Coinbase
+Okta
+Twilio
+Databricks
+Snowflake
+MongoDB
+Elastic
+Confluent
+Cloudflare
+Datadog
+New Relic | newrelic
+Splunk
+ServiceNow
+Workday
+Zscaler
+Palo Alto Networks | paloaltonetworks
+CrowdStrike
+Netskope
+Akamai
+VMware
+Red Hat | redhat
+Canonical
+GitLab
+GitHub
+HashiCorp
+Docker
+JetBrains
+Grafana Labs | grafanalabs
+Harness | harnessinc harness
+Fivetran
+dbt Labs | dbtlabsinc dbtlabs
+Airbyte
+ClickHouse
+Supabase
+Vercel
+Netlify
+PostHog
+Sentry | sentry getsentry
+Temporal | temporal temporaltechnologies
+Chargepoint
+Expedia
+Booking.com | bookingcom
+Agoda
+Grab
+Gojek
+Shopee
+Sea | sea seagroup
+Rakuten
+LinkedIn
+Meta
+Apple
+Netflix
+Spotify
+Airbnb
+DoorDash
+Instacart
+Lyft
+Pinterest
+Reddit
+Snap | snap snapinc
+Dropbox
+Box | boxinc box
+Zoom | zoom zoomvideo
+Slack
+Notion
+Figma
+Canva
+Miro
+Asana
+Monday.com | mondaycom monday
+ClickUp
+Airtable
+Zapier
+Webflow
+Shopify
+Squarespace
+Wix
+HubSpot
+Zendesk
+Intercom
+Freshdesk
+Klaviyo
+Braze
+Amplitude
+Mixpanel
+Segment
+Twitch
+Discord
+Roblox
+Unity | unity unity3d
+Epic Games | epicgames
+Riot Games | riotgames
+Wise | wise transferwise
+Revolut
+Monzo
+N26
+Klarna
+Chime
+Robinhood
+Plaid
+Brex
+Ramp
+Mercury
+Gusto
+Checkout.com | checkoutcom
+Adyen
+Mollie
+Remote | remotecom
+Oyster | oysterhr
+Hugging Face | huggingface
+Anthropic
+OpenAI
+Cohere
+Scale AI | scaleai
+Mistral | mistral mistralai
+Perplexity | perplexity perplexityai
+Replit
+Cursor | anysphere cursor
+Linear
+Retool
+Sourcegraph
+Tailscale
+Fly.io | flyio
+Render | render renderinc
+Railway
+Neon | neon neondatabase
+PlanetScale
+Cockroach Labs | cockroachlabs
+Redis | redis redislabs
+Couchbase
+Yugabyte | yugabyte yugabytedb
+SingleStore | singlestore
+Starburst | starburst starburstdata
+Dremio
+Pinecone
+Weaviate
+Qdrant
+LangChain
+Weights & Biases | wandb
+Hightouch
+Census | census getcensus
+Rudderstack
+Metabase
+Superset Preset | preset
+Hex | hex hextechnologies
+Mode | mode modeanalytics
+Sigma Computing | sigmacomputing
+ThoughtSpot
+Celonis
+UiPath
+Automation Anywhere | automationanywhere
+Coursera
+Duolingo
+Chegg
+Toast | toast toasttab
+DigitalOcean
+Linode | akamai linode
+Postman Labs | postmanlabs
+Appsmith
+ToolJet
+SigNoz
+Hashnode
+Novu | novu novuhq
+Plane | plane makeplane
+Cal.com | calcom
+Documenso
+Dub | dub dubinc
+Trigger.dev | triggerdev
+Infisical
+Appwrite
+Directus
+Strapi
+Medusa | medusa medusajs
+Saleor
+Ghost
+Mattermost
+Rocket.Chat | rocketchat
+Element | element vector
+Wikimedia
+Mozilla
+DuckDuckGo
+Proton | proton protonmail
+Automattic
+Buffer
+Doist
+Toggl
+Hotjar
+GitBook
+Contentful
+Sanity | sanity sanityio
+Algolia
+Auth0
+Clerk
+WorkOS
+Stytch
+Twingate
+1Password | 1password agilebits
+Bitwarden
+Snyk
+Semgrep | semgrep r2c
+Wiz | wiz wizinc
+Vanta
+Drata

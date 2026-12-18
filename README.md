@@ -1,0 +1,49 @@
+# JobRadar
+
+**Drop your resume, see every job that fits.** → https://binayak1201.github.io/job-radar/
+
+JobRadar reads a resume in the browser and works out your skills, roles, experience and location. It then ranks jobs from about 160 company career pages and five remote job boards by how well they match you.
+
+| Feature | What it does |
+|---|---|
+| **Matches** | A score out of 100 from skills, role, location, seniority and freshness. Live search, filters, and a detail panel showing why each job scored as it did. |
+| **Insights** | The skills that would unlock the most extra jobs, your strongest skills in demand, where your matches are, and which companies hire people like you. |
+| **Tracker** | A drag-and-drop board (Saved → Applied → Interview → Offer → Rejected) with notes and follow-up reminders. |
+| **Optional AI** | With your own Claude API key: a fit verdict, resume tips and a cover note for any job. |
+
+It also has keyboard shortcuts (press `?`), light and dark themes, and works on a phone.
+
+## Privacy
+
+- Your resume is read in your browser and saved only in that browser (`localStorage`). There is no server and no account.
+- If you add a Claude API key, the key, your resume and the job you analyse go to Anthropic's API and nowhere else.
+- Export and import move your data between devices.
+
+## Where the jobs come from
+
+A GitHub Action rebuilds `site/data/jobs.json` twice a day from public job APIs:
+
+- **Career portals:** Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy and Personio.
+- **Remote job boards:** [Remotive](https://remotive.com), [Remote OK](https://remoteok.com), [Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), and the monthly Hacker News "Who is hiring?" thread.
+
+Each job links back to its original posting and names its source. Jobs older than 60 days are dropped.
+
+Not covered: LinkedIn, Naukri, Indeed, and companies on Workday or their own career sites. Those have no public API that allows this kind of use.
+
+## Add a company
+
+Add a line to `indexer/candidates.txt` (`Company Name | optional-board-id`), then run:
+
+```
+python indexer/probe.py
+```
+
+The probe finds which job board the company uses and adds it to `indexer/companies.json`. Check new matches: a short board ID can belong to a different company. Put any wrong match in `indexer/excluded.txt`.
+
+## Run it locally
+
+```
+python indexer/build.py                          # about 1-2 minutes, standard library only
+python -m http.server 8000 --directory site      # then open http://localhost:8000
+python -m unittest discover -s tests
+```
