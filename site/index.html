@@ -7,7 +7,7 @@
 <meta name="description" content="Upload your resume and see jobs from hundreds of company career pages and remote job boards, ranked by how well they match you. Your resume stays in your browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=12">
 <script>if (JSON.parse(localStorage.getItem('jr:v1') || '{}')?.settings?.theme === 'light') document.documentElement.classList.add('light')</script>
 </head>
 <body>
@@ -75,6 +75,7 @@
           <div class="count" id="count">0 <span>matches</span></div>
           <div class="activechips" id="activeChips"></div>
           <div style="margin-left:auto" class="row">
+            <button class="btn sm pri" id="addJobsBtn" title="Add jobs from Naukri, Instahyre, LinkedIn and other sites">＋ Add jobs</button>
             <select id="sort"><option value="score">Best match</option><option value="date">Newest</option><option value="company">Company A–Z</option></select>
           </div>
         </div>
@@ -170,6 +171,6 @@
   <a href="https://4dayweek.io" rel="follow">4dayweek.io</a> and <a href="https://news.ycombinator.com">Hacker News</a>. Every job links to its original posting.
   Your data stays in your browser. <a href="https://github.com/binayak1201/job-radar">Source on GitHub</a>.
 </footer>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

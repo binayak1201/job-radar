@@ -82,6 +82,8 @@ select{background:var(--s2);border:1px solid var(--line);border-radius:10px;padd
 .fam.main{background:color-mix(in srgb,var(--acc) 20%,var(--s2));border-color:var(--acc);color:var(--ink);font-weight:600}
 .fam.ok{border-color:color-mix(in srgb,var(--acc) 45%,var(--line));color:var(--ink)}.fam.off{color:var(--dim);text-decoration:line-through}
 .wrow{display:grid;grid-template-columns:90px 1fr 34px;gap:10px;align-items:center;font-size:13px;margin:4px 0}
+.paste-box{min-height:90px;background:var(--s2);border:1px dashed var(--line);border-radius:12px;padding:12px;color:var(--soft);font-size:13px;outline:none}
+.paste-box:empty::before{content:attr(data-ph);color:var(--dim)}.paste-box:focus{border-color:var(--acc)}
 .chip.visa{color:var(--acc2);border-color:color-mix(in srgb,var(--acc2) 40%,transparent)}
 .portals .chips a.chip{color:var(--ink)}.portals .chips a.chip:hover{border-color:var(--acc);text-decoration:none}
 .chip.miss{border-style:dashed;color:var(--dim)}

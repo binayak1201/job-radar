@@ -6,7 +6,7 @@ const KEY = "jr:v1";
 const DAY = 86400000;
 const today = () => new Date().toISOString().slice(0, 10);
 
-const DEFAULTS = { profile: null, tracker: {}, hidden: {}, lastVisit: null,
+const DEFAULTS = { profile: null, tracker: {}, hidden: {}, added: {}, lastVisit: null,
   settings: { theme: "dark", apiKey: "", model: "claude-opus-5-5" },
   filters: { q: "", min: 50, age: 30, offLoc: [], offSrc: [], fitOnly: false, showHidden: false, sort: "score" } };
 const S = Object.assign(structuredClone(DEFAULTS), JSON.parse(localStorage.getItem(KEY) || "{}"));
@@ -504,6 +504,14 @@ function showJob(s) {
     $$("#drawer .ring .fg[data-off]").forEach((c) => (c.style.strokeDashoffset = c.dataset.off));
   });
   $("#drawer [data-close]").onclick = closeDrawer;
+  if (j.added) {
+    $("#drawer .dhead .row:last-child").insertAdjacentHTML("beforeend", '<button class="btn" id="unadd">Remove</button>');
+    $("#unadd").onclick = () => {
+      delete S.added[j.i]; delete S.tracker[j.i]; save();
+      JOBS = JOBS.filter((x) => x.i !== j.i);
+      closeDrawer(); rescore(); refreshAfterTrack(); toast("Removed");
+    };
+  }
   $$("#drawer [data-st]").forEach((b) => b.onclick = () => { track(j, b.dataset.st); showJob(s); });
   $("#copyNote").onclick = () => navigator.clipboard.writeText($("#note").value).then(() => toast("Copied"));
   $("#mailNote").onclick = (e) => { e.preventDefault(); location.href = `mailto:?subject=${encodeURIComponent(`Application: ${j.t}`)}&body=${encodeURIComponent($("#note").value)}`; };
@@ -803,13 +811,153 @@ async function loadJobs() {
     $("#freshness").textContent = `Loading jobs… ${total ? Math.round((100 * got) / total) + "%" : (got / 1e6).toFixed(1) + " MB"}`;
   }
   META = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
-  JOBS = META.jobs;
+  JOBS = META.jobs.concat(Object.values(S.added)); // plus jobs you saved from Naukri, Instahyre, LinkedIn...
   const hours = Math.max(0, Math.round((Date.now() - Date.parse(META.generated)) / 3600000));
   $("#freshness").textContent = `${JOBS.length.toLocaleString()} jobs · ${META.companies} companies + job boards · updated ${hours < 1 ? "just now" : hours + "h ago"}`;
 }
 
+// ---------------------------------------------------------------- jobs you add yourself (Naukri, Instahyre, LinkedIn, any site)
+const PORTAL_OF = [[/naukri\.com/, "naukri", "Naukri"], [/instahyre\.com/, "instahyre", "Instahyre"], [/linkedin\.com/, "linkedin", "LinkedIn"],
+  [/indeed\./, "indeed", "Indeed"], [/foundit\.in|monsterindia/, "foundit", "Foundit"], [/cutshort\.io/, "cutshort", "Cutshort"],
+  [/wellfound\.com|angel\.co/, "wellfound", "Wellfound"], [/iimjobs\.com/, "iimjobs", "iimjobs"], [/hirist\./, "hirist", "Hirist"],
+  [/glassdoor\./, "glassdoor", "Glassdoor"], [/apna\.co/, "apna", "Apna"], [/timesjobs\.com/, "timesjobs", "TimesJobs"]];
+for (const [, k, n] of PORTAL_OF) SOURCES[k] = n;
+SOURCES.saved = "Saved by you";
+const portalOf = (u) => (PORTAL_OF.find(([rx]) => rx.test(u)) || [null, "saved"])[1];
+const JOB_LINK = /linkedin\.com\/(?:comm\/)?jobs\/view\/\d+|naukri\.com\/job-listings-|instahyre\.com\/(?:job-\d+|jobs?\/)|indeed\.[a-z.]+\/(?:viewjob|rc\/clk|pagead)|foundit\.in\/(?:job|srp)\/|cutshort\.io\/job\/|wellfound\.com\/(?:company\/[^/]+\/)?jobs\/\d+|iimjobs\.com\/j\/|hirist\.[a-z]+\/j\/|glassdoor\.[a-z.]+\/job-listing\//;
+const VISA_YES = /visa sponsorship (?:is )?(?:available|provided|offered|possible)|(?:we|will|can|able to) (?:also )?sponsor (?:work )?(?:visas?|work permits?)|relocation (?:assistance|support|package|bonus|allowance|is provided|provided|offered|available)|relocate you|open to (?:candidates|applicants|people) (?:from )?(?:anywhere|worldwide)|hire (?:from )?anywhere|work from anywhere|anywhere in the world/i;
+const VISA_NO = /(?:no|not|unable to|cannot|can't|do not|don't|won't|will not) (?:currently )?(?:able to )?(?:provide |offer |support )?(?:visa |immigration )?sponsor|without (?:the need for )?(?:current or future )?(?:visa |employer )?sponsorship|must (?:be|have) (?:legally )?(?:authori[sz]ed|eligible|permitted) to work in|must (?:currently )?(?:reside|live|be based|be located) in|(?:us|u\.s\.|united states) citizens?(?:hip)? (?:only|required)|security clearance/i;
+const visaOf = (t) => (VISA_NO.test(t) ? -1 : VISA_YES.test(t) ? 1 : 0);
+function yearsAsked(text) {
+  for (const m of (text || "").matchAll(/(\d{1,2})\s*\+?\s*(?:-|–|to)?\s*(?:\d{1,2})?\s*\+?\s*(?:years?|yrs?)/gi))
+    if (/experience|exp\b|industry|professional/i.test(text.slice(m.index + m[0].length, m.index + m[0].length + 60)) && +m[1] <= 20) return +m[1];
+  return null;
+}
+const hashId = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+
+function unwrap(href) {
+  // Alert emails wrap job links in tracking redirects: find the real job URL inside.
+  for (const cand of [href, decodeURIComponent(href), decodeURIComponent(decodeURIComponent(href))]) {
+    // split before every "http(s)://" so a job URL nested inside a tracking URL comes out on its own
+    const m = cand.split(/(?=https?:\/\/)/).map((u) => u.match(/^https?:\/\/[^\s"'<>]+/)?.[0]).find((u) => u && JOB_LINK.test(u));
+    if (m) return m.split(/[?#&]/)[0].replace(/\/comm\/jobs\//, "/jobs/");
+  }
+  return null;
+}
+
+function addJob(raw) {
+  const u = (raw.u || "").split("#")[0];
+  if (!/^https?:\/\//.test(u) || !raw.t) return null;
+  const desc = raw.x || "";
+  const j = { i: "saved:" + hashId(u), t: raw.t.trim().slice(0, 140), c: (raw.c || "").trim().slice(0, 80), l: (raw.l || "").trim().slice(0, 120), u,
+    s: portalOf(u), d: (raw.d || today()).slice(0, 10), r: /remote|work from home|wfh/i.test(`${raw.l} ${desc.slice(0, 500)}`) ? 1 : 0,
+    k: findSkills(`${raw.t}\n${desc}`), y: yearsAsked(desc), v: visaOf(desc), x: desc.replace(/\s+/g, " ").slice(0, 320), added: 1 };
+  const isNew = !S.added[j.i];
+  S.added[j.i] = j;
+  save();
+  const at = JOBS.findIndex((x) => x.i === j.i);
+  if (at >= 0) JOBS[at] = j; else JOBS.push(j);
+  return { j, isNew };
+}
+
+function jobsFromAlert(html, text) {
+  const found = new Map();
+  if (html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    for (const a of doc.querySelectorAll("a[href]")) {
+      const u = unwrap(a.getAttribute("href"));
+      if (!u) continue;
+      const label = a.textContent.replace(/\s+/g, " ").trim();
+      const block = (a.closest("tr,li,td,div")?.textContent || "").replace(/[ \t]+/g, " ");
+      const rest = block.replace(label, "").split(/\n|·|\||•/).map((s) => s.trim()).filter((s) => s.length > 1 && s.length < 80 && !/apply|view|see all|unsubscribe/i.test(s));
+      const prev = found.get(u) || {};
+      const good = label.length > 4 && label.length < 120 && !/^(view|apply|see|check|more)/i.test(label);
+      found.set(u, { u, t: prev.t || (good ? label : ""), c: prev.c || rest[0] || "", l: prev.l || rest.find((s) => /,|remote|india|bangalore|bengaluru|noida|gurgaon|gurugram|delhi|pune|hyderabad|mumbai|chennai|hybrid/i.test(s)) || "" });
+    }
+  }
+  for (const u of (text || "").match(/https?:\/\/[^\s"'<>]+/g) || []) { const v = unwrap(u); if (v && !found.has(v)) found.set(v, { u: v, t: "", c: "", l: "" }); }
+  return [...found.values()].map((j) => ({ ...j, t: j.t || `${SOURCES[portalOf(j.u)] || "Saved"} job` }));
+}
+
+function bookmarklet() {
+  const site = location.origin + location.pathname;
+  const code = `(()=>{const g=[...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(s=>{try{const d=JSON.parse(s.textContent);return[].concat(d['@graph']||d)}catch(e){return[]}}).find(d=>/JobPosting/.test(d&&d['@type']))||{};`
+    + `const o=g.hiringOrganization,a=[].concat(g.jobLocation||[]).map(x=>x&&x.address?[x.address.addressLocality,x.address.addressRegion,x.address.addressCountry&&(x.address.addressCountry.name||x.address.addressCountry)].filter(Boolean).join(', '):'').filter(Boolean).join('; ');`
+    + `const h=document.querySelector('h1');const j={t:g.title||(h&&h.innerText)||document.title,c:(o&&(o.name||o))||'',l:a+(g.jobLocationType==='TELECOMMUTE'?' (Remote)':''),u:location.href,d:(g.datePosted||'').slice(0,10),`
+    + `x:String(g.description||document.body.innerText).replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').slice(0,2500)};`
+    + `const b=btoa(unescape(encodeURIComponent(JSON.stringify(j)))).replace(/\\+/g,'-').replace(/\\//g,'_');window.open('${site}#add='+b,'_blank')})()`;
+  return "javascript:" + encodeURIComponent(code);
+}
+
+function showAddJobs() {
+  const bm = bookmarklet();
+  openDrawer(`<div class="dhead"><div class="row" style="justify-content:space-between"><h2>Add jobs from any job site</h2><button class="icon-btn" data-close>✕</button></div>
+      <div class="sub">For Naukri, Instahyre, LinkedIn and others. They don't allow automatic collection, so you bring the jobs you see, and JobRadar scores and tracks them.</div></div>
+    <div class="dbody">
+      <h4>1 · Save-this-job button</h4>
+      <p style="color:var(--soft);font-size:13px;margin-top:0"><b>On a computer:</b> drag this button to your bookmarks bar. On any job page, click it: the job opens here, scored and saved to your tracker.</p>
+      <a class="btn pri" id="bmBtn" href="${esc(bm)}" onclick="return false" title="Drag me to your bookmarks bar">⭐ Save to JobRadar</a>
+      <p style="color:var(--soft);font-size:13px"><b>On a phone:</b> bookmark any page, then edit the bookmark and replace its address with this code. <button class="btn sm" id="copyBm">Copy the code</button></p>
+      <h4>2 · Paste a job-alert email</h4>
+      <p style="color:var(--soft);font-size:13px;margin-top:0">Open a job-alert email from Naukri, LinkedIn, Instahyre or Indeed, select everything (Ctrl+A), copy, and paste below. JobRadar finds every job link in it.</p>
+      <div class="paste-box" id="alertBox" contenteditable="true" data-ph="Paste the email here"></div>
+      <div id="alertFound" style="margin-top:8px"></div>
+      <h4>3 · Add one job by hand</h4>
+      <input class="txt" id="mU" placeholder="Job link (https://…)" style="margin-bottom:6px"><input class="txt" id="mT" placeholder="Job title" style="margin-bottom:6px">
+      <div class="row"><input class="txt" id="mC" placeholder="Company" style="flex:1"><input class="txt" id="mL" placeholder="Location" style="flex:1"></div>
+      <textarea class="box" id="mX" placeholder="Job description (paste it for a better score)" style="margin-top:6px"></textarea>
+      <button class="btn pri sm" id="mGo" style="margin-top:8px">Add this job</button>
+    </div>`);
+  $("#drawer [data-close]").onclick = closeDrawer;
+  $("#copyBm").onclick = () => navigator.clipboard.writeText(decodeURIComponent(bm)).then(() => toast("Code copied"));
+  const box = $("#alertBox");
+  box.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const jobs = jobsFromAlert(e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
+    box.textContent = `Pasted · ${jobs.length} job link${jobs.length === 1 ? "" : "s"} found`;
+    $("#alertFound").innerHTML = jobs.length
+      ? `${jobs.map((j, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked> <span><b>${esc(j.t)}</b> <span style="color:var(--dim)">${esc([j.c, j.l].filter(Boolean).join(" · "))} · ${esc(SOURCES[portalOf(j.u)])}</span></span></label>`).join("")}
+         <button class="btn pri sm" id="alertAdd" style="margin-top:8px">Add selected jobs</button>`
+      : `<p style="color:var(--warn);font-size:13px">No job links found. Copy from the email itself (not a screenshot), including its links.</p>`;
+    const add = $("#alertAdd");
+    if (add) add.onclick = () => {
+      let n = 0;
+      $$("#alertFound input:checked").forEach((c) => { const r = addJob(jobs[+c.dataset.i]); if (r) { n++; track(r.j, "saved"); } });
+      rescore(); closeDrawer(); toast(`Added ${n} job${n === 1 ? "" : "s"} to your matches and tracker`);
+    };
+  });
+  $("#mGo").onclick = () => {
+    const r = addJob({ u: $("#mU").value, t: $("#mT").value, c: $("#mC").value, l: $("#mL").value, x: $("#mX").value });
+    if (!r) return toast("Add at least a link (https://…) and a title");
+    track(r.j, "saved"); rescore(); openAdded(r.j);
+  };
+}
+
+function openAdded(j) {
+  const s = SCORED.find((x) => x.job.i === j.i);
+  if (s) { show("matches"); showJob(s); }
+  else { show("matches"); toast(`Saved “${j.t}” to your tracker. It doesn't show in matches because of your role-type or location settings.`, 5000); }
+}
+
+let addAtStart = location.hash; // read before show() rewrites the address
+function addFromHash() {
+  const m = (location.hash.startsWith("#add=") ? location.hash : addAtStart).match(/^#add=([\w-]+)/);
+  addAtStart = "";
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search + "#matches");
+  try {
+    const raw = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    const r = addJob(raw);
+    if (!r) return toast("That page didn't look like a job posting");
+    track(r.j, "saved");
+    if (!S.profile) return toast("Job saved. Add your resume to see how well it matches.", 5000);
+    rescore(); openAdded(r.j);
+  } catch (e) { console.error(e); toast("Couldn't read that job. Try the button again on the job page."); }
+}
+
 function wire() {
   $$("#tabs button").forEach((b) => b.onclick = () => show(b.dataset.tab));
+  $("#addJobsBtn").onclick = showAddJobs;
   $("#themeBtn").onclick = () => { S.settings.theme = S.settings.theme === "light" ? "dark" : "light"; document.documentElement.classList.toggle("light", S.settings.theme === "light"); save(); };
   $("#settingsBtn").onclick = showSettings;
   $("#keysBtn").onclick = showKeys;
@@ -869,5 +1017,7 @@ async function boot() {
   refreshAfterTrack();
   rescore();
   if (!S.profile) renderMore();
+  addFromHash();
+  window.addEventListener("hashchange", addFromHash); // the button can reuse an open JobRadar tab
 }
 boot();
