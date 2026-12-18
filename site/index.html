@@ -7,7 +7,7 @@
 <meta name="description" content="Upload your resume and see jobs from hundreds of company career pages and remote job boards, ranked by how well they match you. Your resume stays in your browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script>if (JSON.parse(localStorage.getItem('jr:v1') || '{}')?.settings?.theme === 'light') document.documentElement.classList.add('light')</script>
 </head>
 <body>
@@ -78,6 +78,10 @@
             <select id="sort"><option value="score">Best match</option><option value="date">Newest</option><option value="company">Company A–Z</option></select>
           </div>
         </div>
+        <details class="panel portals" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:600">Also search Naukri, LinkedIn, Instahyre and other job sites</summary>
+          <p class="hint" style="margin:8px 0">These sites don't allow automatic collection, so JobRadar opens their search for you, filled in with your role and city.</p>
+          <div class="row"><select id="pRole"></select><span style="color:var(--dim)">in</span><select id="pCity"></select></div>
+          <div class="chips" id="pLinks" style="margin-top:10px"></div></details>
         <div class="list" id="list"></div>
         <div class="more" id="more"></div>
       </div>
@@ -126,6 +130,9 @@
         <div class="row"><input class="txt" id="locAdd" placeholder="Add a city, e.g. Pune or Delhi NCR" style="flex:1"><button class="btn sm" id="locAddBtn">Add</button></div>
         <label class="f">Remote jobs</label>
         <div class="seg" id="remoteMode"><button data-v="include">Include</button><button data-v="only">Remote only</button><button data-v="exclude">No remote</button></div>
+        <label class="f">Jobs in other countries</label>
+        <div class="seg" id="abroadMode"><button data-v="include">Include</button><button data-v="visa">Only visa / relocation</button><button data-v="exclude">No</button></div>
+        <p class="hint" style="margin:6px 0 0">Jobs abroad are hidden only when the posting says it needs local candidates (for example “must be authorized to work in the US”).</p>
         <label class="f">Country (for remote jobs that hire only in some countries)</label>
         <input class="txt" id="country" placeholder="India">
         <label class="f">Resume text</label>
@@ -140,11 +147,13 @@
 <div class="toasts" id="toasts"></div>
 
 <footer>
-  Jobs are refreshed daily from public job APIs (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy, Personio) and from
-  <a href="https://remotive.com" rel="follow">Remotive</a>, <a href="https://remoteok.com" rel="follow">Remote OK</a>, <a href="https://himalayas.app" rel="follow">Himalayas</a>,
-  <a href="https://jobicy.com" rel="follow">Jobicy</a> and <a href="https://news.ycombinator.com">Hacker News “Who is hiring?”</a>. Every job links to its original posting.
+  Jobs come from company career pages through public job APIs (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy, Personio, Rippling) and from
+  <a href="https://weworkremotely.com" rel="follow">We Work Remotely</a>, <a href="https://remotive.com" rel="follow">Remotive</a>, <a href="https://remoteok.com" rel="follow">Remote OK</a>,
+  <a href="https://himalayas.app" rel="follow">Himalayas</a>, <a href="https://jobicy.com" rel="follow">Jobicy</a>, <a href="https://www.workingnomads.com" rel="follow">Working Nomads</a>,
+  <a href="https://www.realworkfromanywhere.com" rel="follow">Real Work From Anywhere</a>, <a href="https://landing.jobs" rel="follow">Landing.jobs</a>,
+  <a href="https://4dayweek.io" rel="follow">4dayweek.io</a> and <a href="https://news.ycombinator.com">Hacker News</a>. Every job links to its original posting.
   Your data stays in your browser. <a href="https://github.com/binayak1201/job-radar">Source on GitHub</a>.
 </footer>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

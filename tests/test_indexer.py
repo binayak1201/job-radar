@@ -28,6 +28,21 @@ class Years(unittest.TestCase):
         self.assertIsNone(build.years("We were founded 12 years ago"))
 
 
+class Visa(unittest.TestCase):
+    def test_sponsors_or_relocates(self):
+        for s in ["We offer visa sponsorship is available for the right candidate", "Relocation assistance provided to Berlin",
+                  "We hire from anywhere in the world", "We can sponsor work visas"]:
+            self.assertEqual(build.visa(s), 1, s)
+
+    def test_local_only(self):
+        for s in ["We are unable to sponsor visas at this time", "Candidates must be authorized to work in the United States",
+                  "This role requires US citizenship only. US citizens only", "Must reside in Canada", "without the need for visa sponsorship"]:
+            self.assertEqual(build.visa(s), -1, s)
+
+    def test_not_stated(self):
+        self.assertEqual(build.visa("Build APIs in Go. Great team."), 0)
+
+
 class Compact(unittest.TestCase):
     def test_remote_flag_and_summary(self):
         j = sources.job("lever", "x", "Acme", "Backend Engineer", "Remote - India", "https://x", "Python and Django. " * 40, "2026-12-01")

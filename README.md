@@ -23,12 +23,29 @@ It also has keyboard shortcuts (press `?`), light and dark themes, and works on 
 
 A GitHub Action rebuilds `site/data/jobs.json` twice a day from public job APIs:
 
-- **Career portals:** Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy and Personio.
-- **Remote job boards:** [Remotive](https://remotive.com), [Remote OK](https://remoteok.com), [Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), and the monthly Hacker News "Who is hiring?" thread.
+- **Career portals:** Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy, Personio and Rippling.
+- **Job boards:**
+  - [We Work Remotely](https://weworkremotely.com) (public RSS), [Remotive](https://remotive.com), [Remote OK](https://remoteok.com), [Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com) and [Working Nomads](https://www.workingnomads.com).
+  - [Real Work From Anywhere](https://www.realworkfromanywhere.com): roles open worldwide.
+  - [Landing.jobs](https://landing.jobs): Europe, often with relocation.
+  - [4dayweek.io](https://4dayweek.io): tech roles only.
+  - Hacker News: job posts and the monthly "Who is hiring?" thread.
 
 Each job links back to its original posting and names its source. Jobs older than 60 days are dropped.
 
-Not covered: LinkedIn, Naukri, Indeed, and companies on Workday or their own career sites. Those have no public API that allows this kind of use.
+**Jobs abroad:** each posting is checked for "we sponsor visas / relocation support / hire from anywhere", or the opposite ("must be authorized to work in the US", "no visa sponsorship", "US only"). A job abroad is hidden only when the posting says it needs local candidates, or when it is a remote job limited to other countries. Users can show all jobs abroad, only those with visa or relocation support, or none.
+
+**Not collected automatically:**
+
+| Site | Why |
+|---|---|
+| Naukri | robots.txt blocks AI crawlers |
+| Instahyre | Terms forbid scraping without written consent |
+| iimjobs / Hirist | Terms forbid crawling |
+| Cutshort | robots.txt blocks job pages |
+| LinkedIn, Indeed, Wellfound, Foundit | No public API that allows this kind of use |
+
+For these sites the dashboard has a **search other job sites** panel. It opens each site's own search, filled in with your role and city.
 
 ## Add a company
 

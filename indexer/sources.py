@@ -51,7 +51,8 @@ def iso(ts) -> str | None:
 
 def greenhouse(board, name):
     d = get(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true")
-    return [job("greenhouse", f"{board}:{j['id']}", name, j["title"], (j.get("location") or {}).get("name"), j["absolute_url"],
+    # Where the API reports the employer's own name, it wins over ours: a guessed board id can belong to another company.
+    return [job("greenhouse", f"{board}:{j['id']}", j.get("company_name") or name, j["title"], (j.get("location") or {}).get("name"), j["absolute_url"],
                 text(j.get("content")), iso(j.get("first_published") or j.get("updated_at"))) for j in d.get("jobs", [])]
 
 
@@ -106,7 +107,7 @@ def smartrecruiters(board, name):
     for j, desc in zip(items, details):
         loc = j.get("location") or {}
         where = ", ".join(filter(None, [loc.get("city"), loc.get("region"), (loc.get("country") or "").upper()]))
-        out.append(job("smartrecruiters", f"{board}:{j['id']}", name, j.get("name"), where,
+        out.append(job("smartrecruiters", f"{board}:{j['id']}", (j.get("company") or {}).get("name") or name, j.get("name"), where,
                        f"https://jobs.smartrecruiters.com/{board}/{j['id']}", desc, iso(j.get("releasedDate")), loc.get("remote")))
     return out
 
@@ -117,14 +118,14 @@ def workable(board, name):
     for j in d.get("jobs", []):
         locs = j.get("locations") or [{"city": j.get("city"), "country": j.get("country")}]
         loc = "; ".join(", ".join(filter(None, [l.get("city"), l.get("country")])) for l in locs)
-        out.append(job("workable", f"{board}:{j['shortcode']}", name, j.get("title"), loc, j.get("url"), text(j.get("description")),
+        out.append(job("workable", f"{board}:{j['shortcode']}", d.get("name") or name, j.get("title"), loc, j.get("url"), text(j.get("description")),
                        iso(j.get("published_on")), j.get("telecommuting")))
     return out
 
 
 def recruitee(board, name):
     d = get(f"https://{board}.recruitee.com/api/offers/")
-    return [job("recruitee", f"{board}:{j['id']}", name, j.get("title"), j.get("location") or ", ".join(filter(None, [j.get("city"), j.get("country")])),
+    return [job("recruitee", f"{board}:{j['id']}", j.get("company_name") or name, j.get("title"), j.get("location") or ", ".join(filter(None, [j.get("city"), j.get("country")])),
                 j.get("careers_url"), text((j.get("description") or "") + (j.get("requirements") or "")), iso(j.get("created_at")), j.get("remote"))
             for j in d.get("offers", [])]
 
@@ -144,8 +145,22 @@ def personio(board, name):
     return out
 
 
+def rippling(board, name):
+    out, page = [], 0
+    while True:
+        d = get(f"https://ats.rippling.com/api/v2/board/{board}/jobs?page={page}&pageSize=100")
+        for j in d.get("items", []):
+            locs = j.get("locations") or []
+            loc = "; ".join(l.get("name", "") for l in locs)
+            remote = any("remote" in (l.get("name") or "").lower() or l.get("workplaceType") == "REMOTE" for l in locs)
+            out.append(job("rippling", f"{board}:{j['id']}", name, j.get("name"), loc, j.get("url"), "", None, remote))
+        page += 1
+        if page >= d.get("totalPages", 0) or page > 30:
+            return out
+
+
 PORTALS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters,
-           "workable": workable, "recruitee": recruitee, "breezy": breezy, "personio": personio}
+           "workable": workable, "recruitee": recruitee, "breezy": breezy, "personio": personio, "rippling": rippling}
 
 PROBE_URLS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{s}/jobs",
@@ -155,6 +170,7 @@ PROBE_URLS = {
     "workable": "https://apply.workable.com/api/v1/widget/accounts/{s}",
     "recruitee": "https://{s}.recruitee.com/api/offers/",
     "breezy": "https://{s}.breezy.hr/json",
+    "rippling": "https://ats.rippling.com/api/v2/board/{s}/jobs",
 }
 
 
@@ -166,7 +182,7 @@ def probe(name: str, slugs: list[str]) -> dict | None:
                 d = get(url.format(s=s), timeout=15)
             except Exception:
                 continue
-            n = len(d) if isinstance(d, list) else len(d.get("jobs") or d.get("offers") or []) or d.get("totalFound", 0)
+            n = len(d) if isinstance(d, list) else len(d.get("jobs") or d.get("offers") or d.get("items") or []) or d.get("totalFound", 0)
             if n:
                 return {"name": name, "ats": ats, "board": s}
     return None
@@ -227,4 +243,108 @@ def hackernews():
     return out
 
 
-BOARDS = {"remotive": remotive, "remoteok": remoteok, "himalayas": himalayas, "jobicy": jobicy, "hackernews": hackernews}
+def hn_jobs():
+    """Hacker News job posts (mostly YC startups): 'Acme (YC S24) Is Hiring a Founding Engineer in Chicago'."""
+    out = []
+    for i in get("https://hacker-news.firebaseio.com/v0/jobstories.json")[:60]:
+        it = get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json") or {}
+        t = it.get("title") or ""
+        m = re.match(r"(.+?)\s*(?:\(YC [A-Z]\d+\))?\s+(?:is hiring|are hiring|hiring)\b:?\s*(?:an?\s+)?(.*)", t, re.I)
+        company, role = (m.group(1), m.group(2) or t) if m else (t.split(" ")[0], t)
+        loc = re.search(r"\b(?:in|from)\s+([A-Z][\w .,/-]+)$", role)
+        role = role[:loc.start()].strip() if loc else role
+        out.append(job("hn-jobs", i, company.strip(), role.strip() or t, loc.group(1) if loc else ("Remote" if "remote" in t.lower() else ""),
+                       it.get("url") or f"https://news.ycombinator.com/item?id={i}", text(it.get("text")) + " " + t, iso(it.get("time")),
+                       "remote" in t.lower()))
+    return out
+
+
+def workingnomads():
+    return [job("workingnomads", j["url"].rstrip("/").split("/")[-1], j.get("company_name"), j.get("title"), j.get("location") or "Remote",
+                j["url"], text(j.get("description")) + "\n" + (j.get("tags") or ""), iso(j.get("pub_date")), True)
+            for j in get("https://www.workingnomads.com/api/exposed_jobs/")]
+
+
+def _rss_items(xml_bytes):
+    """Tolerant RSS reader: some feeds are not well-formed XML, so items and fields are read with regexes."""
+    s = xml_bytes.decode("utf-8", "replace")
+    for item in re.findall(r"<item\b[^>]*>(.*?)</item>", s, re.S):
+        fields = {}
+        for tag, val in re.findall(r"<([\w:]+)[^>]*>(.*?)</\1>", item, re.S):
+            val = re.sub(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", r"\1", val, flags=re.S)
+            fields.setdefault(tag.split(":")[-1], html.unescape(val.strip()))
+        yield fields
+
+
+def weworkremotely():
+    """Public RSS feeds; We Work Remotely asks that every job links back to it (each link here is its own job page)."""
+    out = []
+    for cat in ("remote-back-end-programming-jobs", "remote-full-stack-programming-jobs", "remote-front-end-programming-jobs",
+                "remote-devops-sysadmin-jobs", "remote-programming-jobs"):
+        for it in _rss_items(get(f"https://weworkremotely.com/categories/{cat}.rss", raw=True)):
+            company, _, title = (it.get("title") or "").partition(": ")
+            where = it.get("region") or "Remote"
+            out.append(job("weworkremotely", it.get("guid") or it.get("link"), company, title or company, where, it.get("link"),
+                           text(it.get("description")) + "\n" + (it.get("skills") or ""), iso(_rfc822(it.get("pubDate"))), True))
+    return out
+
+
+def _rfc822(s):
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(s).strftime("%Y-%m-%d")
+    except Exception:
+        return None
+
+
+def realworkfromanywhere():
+    """Remote roles open to people anywhere in the world."""
+    out = []
+    for it in _rss_items(get("https://www.realworkfromanywhere.com/rss.xml", raw=True)):
+        m = re.match(r"(.*?)(?:\s*\(Remote\))?\s+at\s+(.+)$", it.get("title") or "")
+        title, company = (m.group(1), m.group(2)) if m else (it.get("title"), "")
+        out.append(job("realworkfromanywhere", it.get("guid") or it.get("link"), company, title, "Remote (worldwide)", it.get("link"),
+                       text(it.get("description")) + "\nopen to candidates worldwide", iso(_rfc822(it.get("pubDate"))), True))
+    return out
+
+
+def landingjobs(pages: int = 10):
+    """European tech jobs; many offer relocation and visa support."""
+    out = []
+    for p in range(pages):
+        batch = get(f"https://landing.jobs/api/v1/jobs?limit=50&offset={p * 50}")
+        for j in batch:
+            locs = j.get("locations") or []
+            loc = "; ".join(", ".join(filter(None, [l.get("city"), l.get("country_code")])) for l in locs) or ("Remote" if j.get("remote") else "")
+            desc = "\n".join(text(j.get(k)) for k in ("role_description", "main_requirements", "nice_to_have", "perks")) + " " + " ".join(j.get("tags") or [])
+            if j.get("relocation_paid"):
+                desc += "\nRelocation assistance provided."
+            out.append(job("landingjobs", j["id"], (j.get("url") or "").split("/at/")[-1].split("/")[0].replace("-", " ").title(), j.get("title"),
+                           loc, j.get("url"), desc, iso(j.get("updated_at") or j.get("published_at")), j.get("remote")))
+        if len(batch) < 50:
+            break
+    return out
+
+
+TECH_4DW = re.compile(r"engineer|develop|software|data|devops|tech|product|design|it\b|security|qa", re.I)
+
+
+def fourdayweek(pages: int = 15):
+    """4-day-week and reduced-hours jobs; tech categories only. 4dayweek.io asks for a link back."""
+    out = []
+    for p in range(1, pages + 1):
+        d = get(f"https://4dayweek.io/api?page={p}")
+        for j in d.get("jobs", []):
+            if not TECH_4DW.search(f"{j.get('category', '')} {j.get('role', '')} {j.get('title', '')}"):
+                continue
+            loc = j.get("location_original") or ", ".join(filter(None, [j.get("location_city"), j.get("location_country")]))
+            out.append(job("4dayweek", j["id_str"], j.get("company_name"), j.get("title"), loc + (" (Remote)" if j.get("is_remote") else ""),
+                           j.get("url"), j.get("description") or "", iso(j.get("posted")), j.get("is_remote")))
+        if not d.get("has_more"):
+            break
+    return out
+
+
+BOARDS = {"remotive": remotive, "remoteok": remoteok, "himalayas": himalayas, "jobicy": jobicy, "hackernews": hackernews,
+          "hn-jobs": hn_jobs, "workingnomads": workingnomads, "weworkremotely": weworkremotely,
+          "realworkfromanywhere": realworkfromanywhere, "landingjobs": landingjobs, "4dayweek": fourdayweek}

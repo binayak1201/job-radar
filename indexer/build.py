@@ -55,11 +55,31 @@ def summary(text: str, n: int = 320) -> str:
     return s[:n].rsplit(" ", 1)[0] + "…" if len(s) > n else s
 
 
+VISA_YES = re.compile(r"visa sponsorship (?:is )?(?:available|provided|offered|possible)|(?:we|will|can|able to) (?:also )?sponsor (?:work )?(?:visas?|work permits?)"
+                      r"|sponsor(?:ship)? (?:for |of )?(?:work )?visas?|relocation (?:assistance|support|package|bonus|allowance|is provided|provided|offered|available)"
+                      r"|(?:help|support) (?:you )?(?:with )?relocat|relocate you|open to (?:candidates|applicants|people) (?:from )?(?:anywhere|worldwide|all over)"
+                      r"|hire (?:from )?anywhere|work from anywhere|candidates worldwide|anywhere in the world|global(?:ly)? remote", re.I)
+VISA_NO = re.compile(r"(?:no|not|unable to|cannot|can't|can not|do not|don't|won't|will not) (?:currently )?(?:able to )?(?:provide |offer |support )?(?:visa |immigration )?sponsor"
+                     r"|without (?:the need for )?(?:current or future )?(?:visa |employer )?sponsorship|sponsorship (?:is )?not (?:available|provided|offered)"
+                     r"|must (?:be|have) (?:legally )?(?:authori[sz]ed|eligible|permitted) to work in|must (?:currently )?(?:reside|live|be based|be located) in"
+                     r"|(?:us|u\.s\.|united states) citizens?(?:hip)? (?:only|required)|security clearance|right to work in the (?:uk|us|united)"
+                     r"|eligib(?:le|ility) to work in (?:the )?(?:us|u\.s\.|uk|eu|canada|australia|united states)|only (?:hiring|considering) (?:candidates )?(?:in|from|based in)", re.I)
+
+
+def visa(desc: str) -> int:
+    """1: says it sponsors visas, relocates people or hires worldwide; -1: says it needs local candidates; 0: does not say.
+    A local-only statement wins when a posting says both ("relocation support, but we can't sponsor visas")."""
+    if VISA_NO.search(desc or ""):
+        return -1
+    return 1 if VISA_YES.search(desc or "") else 0
+
+
 def compact(j: dict) -> dict:
-    """Short keys keep the file small: t title, c company, l location, u url, s source, d date, r remote, k skills, y years, x summary."""
+    """Short keys keep the file small: t title, c company, l location, u url, s source, d date, r remote, k skills, y years,
+    v visa/relocation (1 yes, -1 local candidates only, 0 not stated), x summary."""
     return {"i": j["id"], "t": j["title"], "c": j["company"], "l": j["location"], "u": j["url"], "s": j["source"], "d": j["posted"],
             "r": 1 if j["remote"] or re.search(r"remote|anywhere|worldwide", j["location"] or "", re.I) else 0,
-            "k": skills(f"{j['title']}\n{j['desc']}"), "y": years(j["desc"]), "x": summary(j["desc"])}
+            "k": skills(f"{j['title']}\n{j['desc']}"), "y": years(j["desc"]), "v": visa(j["desc"]), "x": summary(j["desc"])}
 
 
 def run(quick: bool = False) -> dict:

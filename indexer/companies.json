@@ -5,6 +5,11 @@
 "board": "1password"
 },
 {
+"name": "Addis Ababa University",
+"ats": "recruitee",
+"board": "meta"
+},
+{
 "name": "Adyen",
 "ats": "greenhouse",
 "board": "adyen"
@@ -45,6 +50,11 @@
 "board": "anthropic"
 },
 {
+"name": "Apna",
+"ats": "workable",
+"board": "apna"
+},
+{
 "name": "Asana",
 "ats": "greenhouse",
 "board": "asana"
@@ -53,6 +63,11 @@
 "name": "Atlan",
 "ats": "ashby",
 "board": "atlan"
+},
+{
+"name": "Automation NV",
+"ats": "recruitee",
+"board": "automation"
 },
 {
 "name": "Bitwarden",
@@ -98,6 +113,11 @@
 "name": "Celonis",
 "ats": "greenhouse",
 "board": "celonis"
+},
+{
+"name": "CENSUS SA",
+"ats": "breezy",
+"board": "census"
 },
 {
 "name": "Chargepoint",
@@ -205,6 +225,11 @@
 "board": "druva"
 },
 {
+"name": "Dub",
+"ats": "rippling",
+"board": "dub"
+},
+{
 "name": "Duolingo",
 "ats": "greenhouse",
 "board": "duolingo"
@@ -220,9 +245,19 @@
 "board": "epicgames"
 },
 {
+"name": "Fi",
+"ats": "lever",
+"board": "fi"
+},
+{
 "name": "Figma",
 "ats": "greenhouse",
 "board": "figma"
+},
+{
+"name": "First Person Labs",
+"ats": "ashby",
+"board": "fpl"
 },
 {
 "name": "Fivetran",
@@ -233,6 +268,16 @@
 "name": "Freshworks",
 "ats": "smartrecruiters",
 "board": "Freshworks"
+},
+{
+"name": "General Assembly",
+"ats": "greenhouse",
+"board": "remote"
+},
+{
+"name": "Ghost",
+"ats": "greenhouse",
+"board": "ghost"
 },
 {
 "name": "GitLab",
@@ -410,6 +455,11 @@
 "board": "monzo"
 },
 {
+"name": "Mosaic",
+"ats": "ashby",
+"board": "mosaic"
+},
+{
 "name": "Mozilla",
 "ats": "greenhouse",
 "board": "mozilla"
@@ -418,6 +468,16 @@
 "name": "N26",
 "ats": "greenhouse",
 "board": "n26"
+},
+{
+"name": "Navi AI",
+"ats": "ashby",
+"board": "navi"
+},
+{
+"name": "Neon Pagamentos",
+"ats": "lever",
+"board": "neon"
 },
 {
 "name": "Netlify",
@@ -475,6 +535,11 @@
 "board": "perplexity"
 },
 {
+"name": "Pine",
+"ats": "greenhouse",
+"board": "pine"
+},
+{
 "name": "Pinecone",
 "ats": "ashby",
 "board": "pinecone"
@@ -505,6 +570,16 @@
 "board": "pocketfm"
 },
 {
+"name": "Porter Works",
+"ats": "greenhouse",
+"board": "porter"
+},
+{
+"name": "Portofino Bakery",
+"ats": "breezy",
+"board": "google"
+},
+{
 "name": "PostHog",
 "ats": "ashby",
 "board": "posthog"
@@ -523,6 +598,11 @@
 "name": "Railway",
 "ats": "ashby",
 "board": "railway"
+},
+{
+"name": "RAMP",
+"ats": "greenhouse",
+"board": "ramp"
 },
 {
 "name": "Razorpay",
@@ -558,6 +638,11 @@
 "name": "Riot Games",
 "ats": "greenhouse",
 "board": "riotgames"
+},
+{
+"name": "Rippling",
+"ats": "rippling",
+"board": "rippling"
 },
 {
 "name": "Robinhood",
@@ -600,6 +685,11 @@
 "board": "sentry"
 },
 {
+"name": "ServiceNow",
+"ats": "smartrecruiters",
+"board": "servicenow"
+},
+{
 "name": "Sigma Computing",
 "ats": "greenhouse",
 "board": "sigmacomputing"
@@ -618,6 +708,11 @@
 "name": "SingleStore",
 "ats": "greenhouse",
 "board": "singlestore"
+},
+{
+"name": "Slice",
+"ats": "greenhouse",
+"board": "slice"
 },
 {
 "name": "Snowflake",
@@ -650,6 +745,11 @@
 "board": "supabase"
 },
 {
+"name": "super{set} Hive",
+"ats": "greenhouse",
+"board": "superset"
+},
+{
 "name": "Swiggy",
 "ats": "smartrecruiters",
 "board": "swiggy"
@@ -675,9 +775,19 @@
 "board": "temporal"
 },
 {
+"name": "ThoughtSpot",
+"ats": "rippling",
+"board": "thoughtspot"
+},
+{
 "name": "Thoughtworks",
 "ats": "ashby",
 "board": "thoughtworks"
+},
+{
+"name": "Tiger",
+"ats": "ashby",
+"board": "tiger"
 },
 {
 "name": "Toast",
@@ -735,6 +845,11 @@
 "board": "vanta"
 },
 {
+"name": "Vector",
+"ats": "ashby",
+"board": "vector"
+},
+{
 "name": "Vegrow",
 "ats": "smartrecruiters",
 "board": "vegrow"
@@ -743,6 +858,11 @@
 "name": "Vercel",
 "ats": "greenhouse",
 "board": "vercel"
+},
+{
+"name": "Verse",
+"ats": "greenhouse",
+"board": "verse"
 },
 {
 "name": "Weaviate",
@@ -763,6 +883,11 @@
 "name": "Wikimedia",
 "ats": "greenhouse",
 "board": "wikimedia"
+},
+{
+"name": "Wise Worksite",
+"ats": "greenhouse",
+"board": "wise"
 },
 {
 "name": "Wiz",

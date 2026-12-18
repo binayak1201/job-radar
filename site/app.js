@@ -17,7 +17,27 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 let JOBS = [], META = {}, SKILL_RX = [], ALL_SKILLS = [], SCORED = [], VIEW = [], shown = 0, focus = -1, prevVisit = S.lastVisit;
 const SOURCES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", workable: "Workable",
   recruitee: "Recruitee", breezy: "Breezy", personio: "Personio", remotive: "Remotive", remoteok: "Remote OK", himalayas: "Himalayas",
-  jobicy: "Jobicy", hackernews: "HN Who's hiring" };
+  jobicy: "Jobicy", hackernews: "HN Who's hiring", "hn-jobs": "HN job posts", rippling: "Rippling", workingnomads: "Working Nomads",
+  weworkremotely: "We Work Remotely", realworkfromanywhere: "Real Work From Anywhere", landingjobs: "Landing.jobs", "4dayweek": "4 Day Week" };
+const ABROAD_VISA = "Abroad · visa/relocation", ABROAD = "Abroad · not stated";
+const FOREIGN_RX = /\b(us|usa|u\.s\.?|united states|america|americas|north america|canada|mexico|latam|latin america|brazil|argentina|colombia|uk|united kingdom|england|ireland|europe|eu|emea|germany|france|spain|portugal|poland|netherlands|italy|sweden|switzerland|israel|australia|new zealand|japan|philippines|nigeria|kenya|south africa|est|pst|cet|[a-z]{2}-[a-z]{2})\b/i;
+
+// Other job sites people search by hand (their terms don't allow automated collection): links pre-filled with your role and city.
+const slug = (s) => s.toLowerCase().replace(/\.js\b/g, "js").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const citySlug = (c) => ({ "delhi ncr": "delhi-ncr", bengaluru: "bangalore" })[c.toLowerCase()] || slug(c);
+const PORTALS = [
+  ["LinkedIn", (r, c) => `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(r)}&location=${encodeURIComponent(c)}`],
+  ["Naukri", (r, c) => `https://www.naukri.com/${slug(r)}-jobs-in-${citySlug(c)}`],
+  ["Instahyre", (r, c) => `https://www.instahyre.com/${slug(r)}-jobs-in-${citySlug(c)}/`],
+  ["Cutshort", (r, c) => `https://cutshort.io/jobs/${slug(r)}-jobs-in-${citySlug(c)}`],
+  ["Wellfound", (r, c) => `https://wellfound.com/role/l/${slug(r)}/${({ "delhi-ncr": "new-delhi" })[citySlug(c)] || citySlug(c)}`],
+  ["Foundit", (r, c) => `https://www.foundit.in/srp/results?query=${encodeURIComponent(r)}&locations=${encodeURIComponent(c)}`],
+  ["Indeed", (r, c) => `https://in.indeed.com/jobs?q=${encodeURIComponent(r)}&l=${encodeURIComponent(c)}`],
+  ["iimjobs", (r) => `https://www.iimjobs.com/search/${slug(r)}-jobs`],
+  ["Apna", (r) => `https://apna.co/jobs?search=${encodeURIComponent(r)}`],
+  ["TimesJobs", (r, c) => `https://www.timesjobs.com/candidate/job-search.html?txtKeywords=${encodeURIComponent(r)}&txtLocation=${encodeURIComponent(c)}`],
+  ["Google Jobs", (r, c) => `https://www.google.com/search?ibp=htl;jobs&q=${encodeURIComponent(`${r} jobs in ${c}`)}`],
+];
 
 // ---------------------------------------------------------------- toasts
 function toast(msg, ms = 2600) {
@@ -131,7 +151,7 @@ function buildProfile(text) {
   const locations = [...new Set([...found, ...(india ? ["Bengaluru", "Delhi NCR", "Hyderabad", "Pune", "Mumbai", "Chennai"] : [])])];
   return { text, name: name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()), email: (text.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [""])[0],
     skills: findSkills(text), roles: guessRoles(text), years, locations: locations.length ? locations : ["Remote"],
-    remote: "include", country: india ? "India" : "", exclude: years >= 2 ? ["intern", "trainee"] : [], avoid: [] };
+    remote: "include", abroad: "include", country: india ? "India" : "", exclude: years >= 2 ? ["intern", "trainee"] : [], avoid: [] };
 }
 
 async function useResume(text) {
@@ -185,7 +205,12 @@ function locMatch(job, p) {
   if (i >= 0) return { rank: i, name: p.locations[i] };
   if (job.r && p.remote !== "exclude" && remoteOk(job.l, p.country)) return { rank: p.locations.length, name: "Remote" };
   if (p.country && l.includes(p.country.toLowerCase()) && !job.r) return { rank: p.locations.length + 1, name: p.country };
-  return null;
+  // Abroad: kept unless the posting says it needs local candidates (v = -1), or it is a remote job limited to other
+  // countries ("Remote, US only", "Remote (Americas or Europe)"), which can't hire someone who lives elsewhere.
+  const abroad = p.abroad || "include";
+  if (abroad === "exclude" || job.v === -1 || (abroad === "visa" && job.v !== 1)) return null;
+  if (/\bonly\b/i.test(job.l) || (job.r && FOREIGN_RX.test(job.l) && job.v !== 1)) return null;
+  return { rank: p.locations.length + (job.v === 1 ? 2 : 3), name: job.v === 1 ? ABROAD_VISA : ABROAD };
 }
 
 function scoreJob(job, p, roleToks, mySkills, ulevel) {
@@ -208,7 +233,9 @@ function scoreJob(job, p, roleToks, mySkills, ulevel) {
   const age = job.d ? (Date.now() - Date.parse(job.d)) / DAY : null;
   const fresh = age == null ? 0.6 : age <= 3 ? 1 : age <= 7 ? 0.9 : age <= 14 ? 0.75 : age <= 30 ? 0.55 : 0.4;
   const locS = Math.max(0.4, 1 - loc.rank * 0.09);
-  const total = Math.round(100 * (0.38 * skill + 0.32 * title + 0.12 * locS + 0.12 * level + 0.06 * fresh));
+  // Jobs abroad stay in the list but rank below similar jobs at home: -10, or -5 when the posting offers visa/relocation.
+  const away = loc.name === ABROAD ? 10 : loc.name === ABROAD_VISA ? 5 : 0;
+  const total = Math.max(0, Math.round(100 * (0.38 * skill + 0.32 * title + 0.12 * locS + 0.12 * level + 0.06 * fresh)) - away);
   return { job, total, parts: { Skills: skill, Role: title, Location: locS, Seniority: level, Freshness: fresh }, matched, missing, loc,
     above: jl > ulevel + 1 || (job.y != null && job.y > p.years + 1), age };
 }
@@ -221,6 +248,7 @@ function rescore() {
   const ul = userLevel(p.years);
   SCORED = JOBS.map((j) => scoreJob(j, p, roleToks, mine, ul)).filter(Boolean);
   renderFilters();
+  renderPortals();
   applyFilters();
 }
 
@@ -265,6 +293,7 @@ function cardHTML(s, idx) {
       <div class="sub">${esc(j.c)} · ${esc(j.l || "—")} · ${ago(s.age)}${isNew ? '<span class="new">NEW</span>' : ""}</div>
       <div class="chips">${s.matched.slice(0, 6).map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join("")}
         ${s.missing.slice(0, 3).map((k) => `<span class="chip miss">${esc(k)}</span>`).join("")}
+        ${s.loc.name === ABROAD_VISA ? '<span class="chip visa">✈ visa/relocation</span>' : s.loc.name === ABROAD ? '<span class="chip">✈ abroad</span>' : ""}
         <span class="chip src">${esc(SOURCES[j.s] || j.s)}</span>${tr ? `<span class="chip ok">${esc(tr.status)}</span>` : ""}</div></div>
     <div class="acts">
       <button data-act="save" class="${tr ? "on" : ""}" title="Save to tracker (s)">★</button>
@@ -299,10 +328,27 @@ function renderFilters() {
   $$("#age button").forEach((b) => b.classList.toggle("on", +b.dataset.v === f.age));
   $("#fitOnly").checked = f.fitOnly; $("#showHidden").checked = f.showHidden; $("#sort").value = f.sort;
   const lc = counted((s) => s.loc.name), sc = counted((s) => s.job.s);
-  const locNames = [...(S.profile?.locations || []), "Remote", S.profile?.country].filter((x, i, a) => x && a.indexOf(x) === i && lc[x] !== undefined);
+  const locNames = [...(S.profile?.locations || []), "Remote", S.profile?.country, ABROAD_VISA, ABROAD].filter((x, i, a) => x && a.indexOf(x) === i && lc[x] !== undefined);
   $("#fLoc").innerHTML = locNames.map((n) => `<label class="check"><input type="checkbox" data-loc="${esc(n)}" ${f.offLoc.includes(n) ? "" : "checked"}> ${esc(n)}<span class="n">${lc[n] || 0}</span></label>`).join("") || '<small style="color:var(--dim)">None yet</small>';
   $("#fSrc").innerHTML = Object.entries(sc).sort((a, b) => b[1] - a[1]).map(([s, n]) =>
     `<label class="check"><input type="checkbox" data-src="${esc(s)}" ${f.offSrc.includes(s) ? "" : "checked"}> ${esc(SOURCES[s] || s)}<span class="n">${n}</span></label>`).join("");
+}
+
+function renderPortals() {
+  const p = S.profile;
+  if (!p) return;
+  const roles = p.roles.length ? p.roles : ["Software Engineer"];
+  const cities = [...p.locations.filter((c) => c !== "Remote"), "Remote"];
+  const rSel = $("#pRole"), cSel = $("#pCity");
+  const keepR = rSel.value, keepC = cSel.value;
+  rSel.innerHTML = roles.map((r) => `<option>${esc(r)}</option>`).join("");
+  cSel.innerHTML = cities.map((c) => `<option>${esc(c)}</option>`).join("");
+  if (roles.includes(keepR)) rSel.value = keepR;
+  if (cities.includes(keepC)) cSel.value = keepC;
+  const draw = () => ($("#pLinks").innerHTML = PORTALS.map(([n, f]) =>
+    `<a class="chip" target="_blank" rel="noopener" href="${esc(f(rSel.value, cSel.value))}">${esc(n)} ↗</a>`).join(""));
+  rSel.onchange = cSel.onchange = draw;
+  draw();
 }
 
 function renderActiveChips() {
@@ -364,6 +410,8 @@ function showJob(s) {
   const bars = Object.entries(s.parts).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="t"><i data-w="${Math.round(v * 100)}"></i></div><span>${Math.round(v * 100)}%</span></div>`).join("");
   openDrawer(`<div class="dhead"><div class="row" style="justify-content:space-between"><span class="chip src">${esc(SOURCES[j.s] || j.s)}</span><button class="icon-btn" data-close>✕</button></div>
       <h2>${esc(j.t)}</h2><div class="sub">${esc(j.c)} · ${esc(j.l || "—")} · ${ago(s.age)}${j.y != null ? ` · asks ${j.y}+ yrs` : ""}</div>
+      ${s.loc.name === ABROAD_VISA ? '<div class="sub" style="color:var(--good)">✈ The posting mentions visa sponsorship, relocation support or hiring from anywhere.</div>'
+        : s.loc.name === ABROAD ? '<div class="sub" style="color:var(--warn)">✈ Outside your locations, and the posting doesn\'t say whether it sponsors visas or hires from abroad. Worth asking the recruiter.</div>' : ""}
       <div class="row" style="margin-top:12px"><a class="btn pri" href="${esc(j.u)}" target="_blank" rel="noopener">Open posting ↗</a>
         <button class="btn" data-st="saved">${tr ? "★ " + esc(tr.status) : "☆ Save"}</button><button class="btn" data-st="applied">✓ Applied</button></div></div>
     <div class="dbody">
@@ -491,7 +539,7 @@ function renderInsights() {
   hbars($("#gaps"), tally((s) => s.missing).slice(0, 10), "gap", filterTo);
   hbars($("#strengths"), tally((s) => s.matched).slice(0, 10), "", filterTo);
   hbars($("#places"), tally((s) => [s.loc.name]).slice(0, 8), "", (k) => {
-    S.filters.offLoc = [...new Set([...(S.profile.locations), "Remote", S.profile.country])].filter((x) => x && x !== k); save(); renderFilters(); applyFilters(); show("matches"); });
+    S.filters.offLoc = [...new Set([...(S.profile.locations), "Remote", S.profile.country, ABROAD_VISA, ABROAD])].filter((x) => x && x !== k); save(); renderFilters(); applyFilters(); show("matches"); });
   hbars($("#companies"), tally((s) => [s.job.c]).slice(0, 12), "", filterTo);
   const buckets = Array(10).fill(0);
   for (const s of SCORED) buckets[Math.min(9, Math.floor(s.total / 10))]++;
@@ -579,6 +627,7 @@ function renderProfile() {
   $("#yrs").value = p.years; $("#yrsVal").textContent = p.years;
   $("#yrs").oninput = () => { p.years = +$("#yrs").value; $("#yrsVal").textContent = p.years; profileChanged(); };
   $$("#remoteMode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === p.remote); b.onclick = () => { p.remote = b.dataset.v; renderProfile(); profileChanged(); }; });
+  $$("#abroadMode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === (p.abroad || "include")); b.onclick = () => { p.abroad = b.dataset.v; renderProfile(); profileChanged(); }; });
   $("#country").value = p.country || ""; $("#country").onchange = () => { p.country = $("#country").value.trim(); profileChanged(); };
   $("#resumeText").value = p.text; $("#resumeText").onchange = () => { p.text = $("#resumeText").value; save(); };
   const locs = $("#locs");
