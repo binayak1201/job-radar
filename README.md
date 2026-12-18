@@ -40,6 +40,19 @@ python indexer/probe.py
 
 The probe finds which job board the company uses and adds it to `indexer/companies.json`. Check new matches: a short board ID can belong to a different company. Put any wrong match in `indexer/excluded.txt`.
 
+## Publish without GitHub Actions
+
+When Actions can't run, build and publish from your own machine:
+
+```
+python indexer/publish.py
+```
+
+This pushes `site/`, with a fresh `jobs.json`, to the `gh-pages` branch, which GitHub Pages serves. To go back to the automatic refresh twice a day:
+
+1. Enable the "Refresh jobs and deploy" workflow.
+2. Set Pages → Source to "GitHub Actions".
+
 ## Run it locally
 
 ```
