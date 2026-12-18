@@ -1,0 +1,7 @@
+name = "job-radar-refresh"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# 06:00 and 18:00 IST
+[triggers]
+crons = ["30 0,12 * * *"]

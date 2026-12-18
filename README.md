@@ -57,6 +57,29 @@ python indexer/probe.py
 
 The probe finds which job board the company uses and adds it to `indexer/companies.json`. Check new matches: a short board ID can belong to a different company. Put any wrong match in `indexer/excluded.txt`.
 
+## Deploy on Cloudflare Pages (no GitHub Actions needed)
+
+1. In Cloudflare, go to Workers & Pages → Create → Pages → Connect to Git, and pick this repo.
+2. Set the build:
+
+   | Setting | Value |
+   |---|---|
+   | Build command | `python indexer/build.py` |
+   | Build output directory | `site` |
+   | Environment variable | `PYTHON_VERSION=3.12` |
+
+3. Refresh twice a day:
+   1. Pages project → Settings → Builds → Deploy hooks → add one for `main`.
+   2. From `cloudflare/`, run:
+
+      ```
+      npx wrangler login
+      npx wrangler secret put DEPLOY_HOOK      # paste the hook URL when asked
+      npx wrangler deploy
+      ```
+
+   The `job-radar-refresh` Worker then triggers a rebuild at 06:00 and 18:00 IST.
+
 ## Publish without GitHub Actions
 
 When Actions can't run, build and publish from your own machine:
