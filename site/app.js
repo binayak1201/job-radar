@@ -151,7 +151,15 @@ function buildProfile(text) {
   const locations = [...new Set([...found, ...(india ? ["Bengaluru", "Delhi NCR", "Hyderabad", "Pune", "Mumbai", "Chennai"] : [])])];
   return { text, name: name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()), email: (text.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [""])[0],
     skills: findSkills(text), roles: guessRoles(text), years, locations: locations.length ? locations : ["Remote"],
-    remote: "include", abroad: "include", country: india ? "India" : "", exclude: years >= 2 ? ["intern", "trainee"] : [], avoid: [] };
+    remote: "include", abroad: "include", country: india ? "India" : "", exclude: years >= 2 ? ["intern", "trainee"] : [], avoid: [],
+    weights: { ...DEFAULT_WEIGHTS } };
+}
+
+function ensureProfileDefaults(p) {
+  p.fam ??= guessFamilies(p.roles, p.skills);
+  p.weights ??= { ...DEFAULT_WEIGHTS };
+  p.priority ??= [];
+  return p;
 }
 
 async function useResume(text) {
@@ -187,8 +195,50 @@ const userLevel = (y) => (y < 2 ? 1 : y < 4 ? 2 : y < 7 ? 3 : y < 11 ? 4 : 5);
 const SYN = [[/\bsde\b|\bswe\b/g, "software engineer"], [/back[- ]end/g, "backend"], [/front[- ]end/g, "frontend"], [/full[- ]?stack/g, "full stack"],
   [/developer|programmer/g, "engineer"], [/\bml\b/g, "machine learning"], [/\bsr\b\.?|\bjr\b\.?/g, ""]];
 const STOP = new Set(["senior", "junior", "lead", "staff", "principal", "associate", "i", "ii", "iii", "iv", "1", "2", "3", "4", "the", "of", "and", "for", "in", "a", "an", "with", "remote", "hybrid"]);
-const GENERIC = new Set(["engineer", "software", "specialist", "professional", "consultant"]);
+const GENERIC = new Set(["engineer", "specialist", "professional"]);
 const tokens = (s) => { let t = s.toLowerCase(); for (const [rx, r] of SYN) t = t.replace(rx, r); return t.split(/[^a-z0-9+#.]+/).filter((w) => w && !STOP.has(w)); };
+
+// Role types. A job title gets the first type whose pattern matches, so specific types come before the general one.
+const FAMILIES = [
+  ["nontech", "Sales, support & other", /\b(sales|account (executive|manager)|business development|marketing|recruit\w*|talent|human resources|customer (success|support|engineer)|support|operations|finance|legal|writer|content|designer|product manager|program manager|project manager|scrum master|consultant|solutions? (engineer|architect|consultant)|pre-?sales|technical account|technical services|implementation|developer (advocate|relations)|evangelist|instructor|teacher|analyst)\b/],
+  ["security", "Security", /\b(security|appsec|red team|pentest\w*|penetration|threat|offensive|vulnerability|cyber\w*|devsecops)\b/],
+  ["qa", "QA & testing", /\b(qa|quality|tests?|testing|sdet|tester)\b/],
+  ["ai", "AI & LLM engineering", /\b(ai engineer|ai developer|llm|genai|generative ai|agentic|agents? engineer|prompt engineer|applied ai)\b/],
+  ["ml", "ML & data science", /\b(machine learning|ml engineer|data scien\w*|research (scientist|engineer)|deep learning|computer vision|nlp|applied scientist)\b/],
+  ["data", "Data engineering", /\b(data engineer\w*|analytics engineer|etl|big data|data platform|bi engineer|data warehouse|dataops)\b/],
+  ["devops", "DevOps, SRE & infra", /\b(devops|sre|site reliability|infrastructure|cloud engineer|systems engineer|network engineer|release engineer|build engineer)\b/],
+  ["mobile", "Mobile", /\b(android|ios|mobile|flutter|react native)\b/],
+  ["embedded", "Embedded & hardware", /\b(embedded|firmware|hardware|fpga|asic|robotics|electrical)\b/],
+  ["frontend", "Frontend", /\b(front ?-?end|ui engineer|ui developer|web developer|react (developer|engineer)|angular)\b/],
+  ["fullstack", "Full stack", /\bfull ?-?stack\b/],
+  ["backend", "Backend", /\b(back ?-?end|server|apis?|platform engineer|distributed systems|\.net|c#|java|golang|python (developer|engineer)|node(\.js)? (developer|engineer)|ruby|php|scala|rust)\b/],
+  ["swe", "Software engineering", /\b(software|sde|swe|developer|programmer|engineer|member of technical staff|mts)\b/],
+];
+const FAMILY_LABEL = Object.fromEntries(FAMILIES.map(([k, l]) => [k, l]));
+const familyOf = (title) => (FAMILIES.find(([, , rx]) => rx.test(title.toLowerCase())) || ["other"])[0];
+
+// Which role types you want: 1 = your main kind of work, 0.7 = related and fine, missing = hidden.
+function guessFamilies(roles, skills) {
+  const fam = { swe: 1 };
+  for (const r of roles) { const f = familyOf(r); if (f !== "other" && f !== "nontech") fam[f] = 1; }
+  // [type, weight]: a full-stack developer is a backend developer too, and frontend is fine.
+  const near = { fullstack: [["backend", 1], ["frontend", 0.7]], backend: [["fullstack", 1], ["data", 0.7]], frontend: [["fullstack", 1], ["mobile", 0.7]],
+    data: [["backend", 0.7], ["ml", 0.7]], ml: [["ai", 1], ["data", 0.7]], devops: [["backend", 0.7]] };
+  for (const f of Object.keys(fam)) for (const [n, w] of near[f] || []) fam[n] = Math.max(fam[n] || 0, w);
+  if (skills.some((s) => ["LLMs", "RAG", "AI Agents"].includes(s))) fam.ai ??= 0.7;
+  return fam;
+}
+
+// Your core skills are the ones your resume mentions most; they count double when a job asks for them.
+function coreSkills(text) {
+  const count = {};
+  for (const [name, rx] of SKILL_RX) count[name] = (count[name] || 0) + (text.match(new RegExp(rx.source, rx.flags + "g")) || []).length;
+  return new Set(Object.entries(count).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k]) => k));
+}
+
+const DEFAULT_WEIGHTS = { skills: 35, role: 35, location: 12, seniority: 12, freshness: 6 };
+const TIERS = [[85, "Top match", "tier-top"], [70, "Strong", "tier-strong"], [55, "Good", "tier-good"], [0, "Stretch", "tier-stretch"]];
+const tierOf = (score) => TIERS.find(([min]) => score >= min);
 
 function remoteOk(loc, country) {
   const l = loc.toLowerCase();
@@ -213,20 +263,27 @@ function locMatch(job, p) {
   return { rank: p.locations.length + (job.v === 1 ? 2 : 3), name: job.v === 1 ? ABROAD_VISA : ABROAD };
 }
 
-function scoreJob(job, p, roleToks, mySkills, ulevel) {
+function scoreJob(job, p, roleToks, mySkills, ulevel, core) {
   const tl = job.t.toLowerCase();
   if (p.exclude.some((w) => tl.includes(w.toLowerCase())) || p.avoid.some((c) => job.c.toLowerCase() === c.toLowerCase())) return null;
+  // Relevance gate: a role type you didn't pick (security, QA, sales engineering...) is not shown at all.
+  const fam = job.f ??= familyOf(job.t);
+  const famW = fam === "other" ? 0.5 : p.fam[fam] || 0;
+  if (!famW) return { job, off: true };
   const loc = locMatch(job, p);
   if (!loc) return null;
   const matched = job.k.filter((k) => mySkills.has(k));
   const missing = job.k.filter((k) => !mySkills.has(k));
-  // half "do you have enough of what it asks", half "how much of what it asks do you have"
-  const raw = job.k.length ? 0.5 * Math.min(1, matched.length / Math.min(job.k.length, 8)) + 0.5 * (matched.length / job.k.length) : 0;
+  // Skills: core skills (your most-used) count double. Half "enough of what it asks", half "share of what it asks".
+  const w = (k) => (core.has(k) ? 2 : 1);
+  const have = matched.reduce((a, k) => a + w(k), 0), asked = job.k.reduce((a, k) => a + w(k), 0);
+  const raw = asked ? 0.5 * Math.min(1, have / Math.min(asked, 10)) + 0.5 * (have / asked) : 0;
   const conf = Math.min(1, job.k.length / 4); // a job that names one or two skills tells us little: lean toward neutral
   const skill = conf * raw + (1 - conf) * 0.4;
+  // Role: mostly the role type, plus how closely the title's words match the roles you named.
   const tt = new Set(tokens(job.t));
-  let title = Math.max(0, ...roleToks.map((rt) => (rt.length ? rt.filter((w) => tt.has(w)).length / rt.length : 0)));
-  if (matched.some((m) => tl.includes(m.toLowerCase()))) title = Math.max(title, 0.6);
+  const words = Math.max(0, ...roleToks.map((rt) => (rt.length ? rt.filter((x) => tt.has(x)).length / rt.length : 0)));
+  const title = 0.6 * famW + 0.4 * Math.max(words, matched.some((m) => core.has(m) && tl.includes(m.toLowerCase())) ? 0.8 : 0);
   const jl = jobLevel(tl);
   let level = jl > ulevel + 1 ? (jl === ulevel + 2 ? 0.4 : 0.05) : jl < ulevel - 1 ? 0.6 : 1;
   if (job.y != null) level *= job.y > p.years + 2 ? 0.3 : job.y > p.years ? 0.75 : 1;
@@ -235,18 +292,27 @@ function scoreJob(job, p, roleToks, mySkills, ulevel) {
   const locS = Math.max(0.4, 1 - loc.rank * 0.09);
   // Jobs abroad stay in the list but rank below similar jobs at home: -10, or -5 when the posting offers visa/relocation.
   const away = loc.name === ABROAD ? 10 : loc.name === ABROAD_VISA ? 5 : 0;
-  const total = Math.max(0, Math.round(100 * (0.38 * skill + 0.32 * title + 0.12 * locS + 0.12 * level + 0.06 * fresh)) - away);
-  return { job, total, parts: { Skills: skill, Role: title, Location: locS, Seniority: level, Freshness: fresh }, matched, missing, loc,
+  const W = p.weights, sum = W.skills + W.role + W.location + W.seniority + W.freshness || 1;
+  const boost = p.priority.some((c) => job.c.toLowerCase().includes(c.toLowerCase())) ? 5 : 0; // companies you starred
+  const total = Math.max(0, Math.min(100, Math.round((100 / sum) * (W.skills * skill + W.role * title + W.location * locS + W.seniority * level + W.freshness * fresh)) - away + boost));
+  return { job, total, fam, parts: { Skills: skill, Role: title, Location: locS, Seniority: level, Freshness: fresh }, matched, missing, loc,
     above: jl > ulevel + 1 || (job.y != null && job.y > p.years + 1), age };
 }
 
+let OFF_TARGET = 0;
 function rescore() {
   const p = S.profile;
   if (!p || !JOBS.length) return;
+  ensureProfileDefaults(p);
   const roleToks = p.roles.map(tokens).filter((t) => t.some((w) => !GENERIC.has(w))); // "Developer" alone would match every engineer title
   const mine = new Set(p.skills);
   const ul = userLevel(p.years);
-  SCORED = JOBS.map((j) => scoreJob(j, p, roleToks, mine, ul)).filter(Boolean);
+  const core = coreSkills(p.text);
+  const all = JOBS.map((j) => scoreJob(j, p, roleToks, mine, ul, core)).filter(Boolean);
+  OFF_TARGET = all.filter((s) => s.off).length;
+  SCORED = all.filter((s) => !s.off);
+  if (!$("#profile").classList.contains("hide")) renderFamilies(p); // counts per role type need the jobs, which load after the page
+  else $("#offNote").textContent = OFF_TARGET ? `${OFF_TARGET.toLocaleString()} jobs are hidden because their role type is off.` : "";
   renderFilters();
   renderPortals();
   applyFilters();
@@ -287,13 +353,16 @@ function ago(age) {
 function cardHTML(s, idx) {
   const j = s.job, tr = S.tracker[j.i];
   const isNew = prevVisit && j.d && j.d > prevVisit.slice(0, 10);
+  const [, tier, tcls] = tierOf(s.total);
+  const rank = S.filters.sort === "score" ? `<span class="rank">#${idx + 1}</span>` : "";
   return `<article class="card" data-idx="${idx}" style="animation-delay:${(idx % 25) * 18}ms">
-    ${ring(s.total)}
-    <div><div class="title">${esc(j.t)}</div>
+    <div class="rankcol">${rank}${ring(s.total)}</div>
+    <div><div class="title">${esc(j.t)} <span class="tier ${tcls}">${tier}</span></div>
       <div class="sub">${esc(j.c)} · ${esc(j.l || "—")} · ${ago(s.age)}${isNew ? '<span class="new">NEW</span>' : ""}</div>
       <div class="chips">${s.matched.slice(0, 6).map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join("")}
         ${s.missing.slice(0, 3).map((k) => `<span class="chip miss">${esc(k)}</span>`).join("")}
         ${s.loc.name === ABROAD_VISA ? '<span class="chip visa">✈ visa/relocation</span>' : s.loc.name === ABROAD ? '<span class="chip">✈ abroad</span>' : ""}
+        <span class="chip">${esc(FAMILY_LABEL[s.fam] || "Other")}</span>
         <span class="chip src">${esc(SOURCES[j.s] || j.s)}</span>${tr ? `<span class="chip ok">${esc(tr.status)}</span>` : ""}</div></div>
     <div class="acts">
       <button data-act="save" class="${tr ? "on" : ""}" title="Save to tracker (s)">★</button>
@@ -614,6 +683,30 @@ function chipEditor(box, input, list, onChange) {
   draw();
 }
 
+function renderFamilies(p) {
+  const box = $("#famIn");
+  const counts = {};
+  for (const j of JOBS) { const f = (j.f ??= familyOf(j.t)); counts[f] = (counts[f] || 0) + 1; }
+  box.innerHTML = FAMILIES.map(([k, label]) => {
+    const w = p.fam[k], cls = w === 1 ? "main" : w ? "ok" : "off";
+    return `<span class="fam ${cls}" data-k="${k}" title="${counts[k] || 0} jobs">${w === 1 ? "★" : w ? "✓" : "✕"} ${esc(label)} <span style="color:var(--dim)">${counts[k] || 0}</span></span>`;
+  }).join("");
+  $$(".fam", box).forEach((el) => el.onclick = () => {
+    const k = el.dataset.k, w = p.fam[k];
+    if (w === 1) p.fam[k] = 0.7; else if (w) delete p.fam[k]; else p.fam[k] = 1;
+    renderFamilies(p); profileChanged();
+  });
+  $("#offNote").textContent = OFF_TARGET ? `${OFF_TARGET.toLocaleString()} jobs are hidden because their role type is off.` : "";
+}
+
+function renderWeights(p) {
+  const labels = { skills: "Skills", role: "Role fit", location: "Location", seniority: "Seniority", freshness: "Freshness" };
+  $("#weightsIn").innerHTML = Object.keys(DEFAULT_WEIGHTS).map((k) =>
+    `<div class="wrow"><span>${labels[k]}</span><input type="range" min="0" max="60" step="1" data-w="${k}" value="${p.weights[k]}"><b>${p.weights[k]}</b></div>`).join("");
+  $$("#weightsIn input").forEach((r) => r.oninput = () => { p.weights[r.dataset.w] = +r.value; r.nextElementSibling.textContent = r.value; profileChanged(); });
+  $("#resetWeights").onclick = () => { p.weights = { ...DEFAULT_WEIGHTS }; renderWeights(p); profileChanged(); };
+}
+
 let rescoreTimer;
 const profileChanged = () => { save(); clearTimeout(rescoreTimer); rescoreTimer = setTimeout(rescore, 250); };
 
@@ -624,6 +717,10 @@ function renderProfile() {
   chipEditor($("#rolesIn"), $("#roleAdd"), p.roles, profileChanged);
   chipEditor($("#exIn"), $("#exAdd"), p.exclude, profileChanged);
   chipEditor($("#avoidIn"), $("#avoidAdd"), p.avoid, profileChanged);
+  ensureProfileDefaults(p);
+  chipEditor($("#prioIn"), $("#prioAdd"), p.priority, profileChanged);
+  renderFamilies(p);
+  renderWeights(p);
   $("#yrs").value = p.years; $("#yrsVal").textContent = p.years;
   $("#yrs").oninput = () => { p.years = +$("#yrs").value; $("#yrsVal").textContent = p.years; profileChanged(); };
   $$("#remoteMode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === p.remote); b.onclick = () => { p.remote = b.dataset.v; renderProfile(); profileChanged(); }; });
