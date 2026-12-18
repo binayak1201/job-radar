@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobRadar — jobs matched to your resume</title>
+<meta name="description" content="Upload your resume and see jobs from hundreds of company career pages and remote job boards, ranked by how well they match you. Your resume stays in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=12">
+<script>if (JSON.parse(localStorage.getItem('jr:v1') || '{}')?.settings?.theme === 'light') document.documentElement.classList.add('light')</script>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="dot"></span>JobRadar</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="matches" class="on">Matches</button>
+    <button data-tab="insights">Insights</button>
+    <button data-tab="tracker">Tracker <span class="badge hide" id="trackBadge"></span></button>
+    <button data-tab="profile">Profile</button>
+  </nav>
+  <div class="meta"><span class="when" id="freshness">Loading jobs…</span>
+    <button class="icon-btn" id="keysBtn" title="Keyboard shortcuts (?)">⌨</button>
+    <button class="icon-btn" id="themeBtn" title="Light / dark">◐</button>
+    <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+</header>
+
+<main>
+  <!-- onboarding -->
+  <section id="onboard" class="hide">
+    <div class="hero">
+      <div>
+        <h1>Drop your resume.<br><em>See every job that fits.</em></h1>
+        <p class="lead">JobRadar reads your resume, works out your skills, roles and experience, and ranks jobs from hundreds of company career pages and remote job boards by how well they match you.</p>
+        <div class="feat">
+          <div><b>Matched to you</b>Score by skills, role, location, seniority and freshness.</div>
+          <div><b>Skill-gap insights</b>See which skills would unlock the most jobs.</div>
+          <div><b>Track applications</b>A drag-and-drop board with notes and follow-ups.</div>
+        </div>
+      </div>
+      <div>
+        <div class="drop" id="drop">
+          <div class="radar"><i style="top:30%;left:62%"></i><i style="top:64%;left:28%;animation-delay:.9s"></i><i style="top:22%;left:30%;animation-delay:1.7s"></i></div>
+          <h3>Drop your resume here</h3>
+          <small>PDF, DOCX or TXT · or <a href="#" id="pickFile">choose a file</a></small>
+          <input type="file" id="file" accept=".pdf,.docx,.txt,.md" class="hide">
+          <div class="progress hide" id="parseProg"><i></i></div>
+          <details style="margin-top:14px;text-align:left"><summary style="cursor:pointer;color:var(--soft)">Or paste your resume text</summary>
+            <textarea class="paste" id="pasteText" placeholder="Paste your resume here…"></textarea>
+            <button class="btn sm" id="pasteGo" style="margin-top:8px">Use this text</button>
+          </details>
+        </div>
+        <div class="privacy">🔒 <span>Your resume is read in this browser and saved only on this device. It is never uploaded anywhere, unless you turn on AI analysis with your own API key.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- matches -->
+  <section id="matches" class="hide">
+    <div class="layout">
+      <aside class="filters" id="filters">
+        <div class="fgroup"><input class="search" id="q" placeholder="Search title, company, skill…  ( / )">
+          <button class="btn sm mobile-only" id="moreFilters" style="margin-top:8px;width:100%">More filters ▾</button></div>
+        <div class="fgroup"><h4>Minimum match <span id="minVal"></span></h4><input type="range" id="min" min="0" max="90" step="5"></div>
+        <div class="fgroup"><h4>Posted</h4><div class="seg" id="age">
+          <button data-v="3">3d</button><button data-v="7">7d</button><button data-v="14">14d</button><button data-v="30">30d</button><button data-v="0">Any</button></div></div>
+        <div class="fgroup"><h4>Location</h4><div id="fLoc"></div></div>
+        <div class="fgroup"><h4>Source</h4><div id="fSrc"></div></div>
+        <div class="fgroup"><label class="check"><input type="checkbox" id="fitOnly"> Hide jobs above my level</label>
+          <label class="check"><input type="checkbox" id="showHidden"> Show hidden jobs</label></div>
+      </aside>
+      <div>
+        <div class="toolbar">
+          <div class="count" id="count">0 <span>matches</span></div>
+          <div class="activechips" id="activeChips"></div>
+          <div style="margin-left:auto" class="row">
+            <button class="btn sm pri" id="addJobsBtn" title="Add jobs from Naukri, Instahyre, LinkedIn and other sites">＋ Add jobs</button>
+            <select id="sort"><option value="score">Best match</option><option value="date">Newest</option><option value="company">Company A–Z</option></select>
+          </div>
+        </div>
+        <details class="panel portals" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:600">Also search Naukri, LinkedIn, Instahyre and other job sites</summary>
+          <p class="hint" style="margin:8px 0">These sites don't allow automatic collection, so JobRadar opens their search for you, filled in with your role and city.</p>
+          <div class="row"><select id="pRole"></select><span style="color:var(--dim)">in</span><select id="pCity"></select></div>
+          <div class="chips" id="pLinks" style="margin-top:10px"></div></details>
+        <div class="list" id="list"></div>
+        <div class="more" id="more"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- insights -->
+  <section id="insights" class="hide">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="panel"><h3>Skills that would unlock more jobs</h3><p class="hint">Skills you don't list, ranked by how many of your good matches ask for them. Click one to see those jobs.</p><div id="gaps"></div></div>
+      <div class="panel"><h3>Your strongest skills in demand</h3><p class="hint">Skills you have, by how many of your matches ask for them.</p><div id="strengths"></div></div>
+      <div class="panel"><h3>Where your matches are</h3><p class="hint">Click a place to filter.</p><div id="places"></div></div>
+      <div class="panel"><h3>Companies hiring people like you</h3><p class="hint">Click a company to filter.</p><div id="companies"></div></div>
+      <div class="panel" style="grid-column:1/-1"><h3>Match score distribution</h3><p class="hint">How many jobs fall into each score band.</p><div class="hist" id="hist"></div><div style="height:20px"></div></div>
+    </div>
+  </section>
+
+  <!-- tracker -->
+  <section id="tracker" class="hide">
+    <div class="toolbar"><div class="count" id="tCount">0 <span>tracked</span></div>
+      <div style="margin-left:auto" class="row"><button class="btn sm" id="exportBtn">Export data</button><label class="btn sm">Import<input type="file" id="importFile" accept=".json" class="hide"></label></div></div>
+    <div class="board" id="board"></div>
+  </section>
+
+  <!-- profile -->
+  <section id="profile" class="hide">
+    <div class="toolbar"><div class="count" id="pName">Your profile</div>
+      <div style="margin-left:auto" class="row"><label class="btn sm">Upload a new resume<input type="file" id="file2" accept=".pdf,.docx,.txt,.md" class="hide"></label>
+        <button class="btn sm" id="resetBtn">Start over</button><button class="btn pri sm" id="toMatches">See my matches →</button></div></div>
+    <div class="panel" style="margin-bottom:16px">
+      <h3>Role types</h3><p class="hint">Click to cycle: <b>main</b> (your core work, full score) → <b>also ok</b> (counts 70%) → <b>off</b> (hidden). Only role types you keep are shown.</p>
+      <div class="row" id="famIn"></div>
+      <p class="hint" id="offNote" style="margin:10px 0 0"></p>
+    </div>
+    <div class="pgrid" style="margin-bottom:16px">
+      <div class="panel">
+        <h3>How jobs are ranked</h3><p class="hint">Move a slider to change what matters most. The list re-ranks as you drag.</p>
+        <div id="weightsIn"></div>
+        <button class="btn sm" id="resetWeights" style="margin-top:8px">Reset to default</button>
+      </div>
+      <div class="panel">
+        <h3>Priority companies</h3><p class="hint">Jobs at these companies get +5 and rise in the ranking.</p>
+        <div class="chipin" id="prioIn"><input id="prioAdd" placeholder="e.g. Razorpay, Atlassian…"></div>
+      </div>
+    </div>
+    <div class="pgrid">
+      <div class="panel">
+        <h3>Skills</h3><p class="hint">Found in your resume. Click a skill to remove it; type to add one.</p>
+        <div class="chipin" id="skillsIn"><input id="skillAdd" list="skillList" placeholder="Add a skill…"></div><datalist id="skillList"></datalist>
+        <label class="f">Roles you want</label>
+        <div class="chipin" id="rolesIn"><input id="roleAdd" placeholder="e.g. Backend Engineer, Data Engineer…"></div>
+        <label class="f">Years of experience: <b id="yrsVal"></b></label><input type="range" id="yrs" min="0" max="25" step="1">
+        <label class="f">Words that rule a job out (title)</label>
+        <div class="chipin" id="exIn"><input id="exAdd" placeholder="e.g. sales, intern, manager…"></div>
+        <label class="f">Companies to hide</label>
+        <div class="chipin" id="avoidIn"><input id="avoidAdd" placeholder="e.g. your current employer"></div>
+      </div>
+      <div class="panel">
+        <h3>Locations, best first</h3><p class="hint">Drag to reorder. Jobs in your top places rank higher.</p>
+        <div id="locs"></div>
+        <div class="row"><input class="txt" id="locAdd" placeholder="Add a city, e.g. Pune or Delhi NCR" style="flex:1"><button class="btn sm" id="locAddBtn">Add</button></div>
+        <label class="f">Remote jobs</label>
+        <div class="seg" id="remoteMode"><button data-v="include">Include</button><button data-v="only">Remote only</button><button data-v="exclude">No remote</button></div>
+        <label class="f">Jobs in other countries</label>
+        <div class="seg" id="abroadMode"><button data-v="include">Include</button><button data-v="visa">Only visa / relocation</button><button data-v="exclude">No</button></div>
+        <p class="hint" style="margin:6px 0 0">Jobs abroad are hidden only when the posting says it needs local candidates (for example “must be authorized to work in the US”).</p>
+        <label class="f">Country (for remote jobs that hire only in some countries)</label>
+        <input class="txt" id="country" placeholder="India">
+        <label class="f">Resume text</label>
+        <textarea class="box" id="resumeText" style="min-height:160px"></textarea>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="toasts" id="toasts"></div>
+
+<footer>
+  Jobs come from company career pages through public job APIs (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Breezy, Personio, Rippling) and from
+  <a href="https://weworkremotely.com" rel="follow">We Work Remotely</a>, <a href="https://remotive.com" rel="follow">Remotive</a>, <a href="https://remoteok.com" rel="follow">Remote OK</a>,
+  <a href="https://himalayas.app" rel="follow">Himalayas</a>, <a href="https://jobicy.com" rel="follow">Jobicy</a>, <a href="https://www.workingnomads.com" rel="follow">Working Nomads</a>,
+  <a href="https://www.realworkfromanywhere.com" rel="follow">Real Work From Anywhere</a>, <a href="https://landing.jobs" rel="follow">Landing.jobs</a>,
+  <a href="https://4dayweek.io" rel="follow">4dayweek.io</a> and <a href="https://news.ycombinator.com">Hacker News</a>. Every job links to its original posting.
+  Your data stays in your browser. <a href="https://github.com/binayak1201/job-radar">Source on GitHub</a>.
+</footer>
+<script type="module" src="app.js?v=15"></script>
+</body>
+</html>

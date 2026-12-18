@@ -1,0 +1,601 @@
+{
+ "Languages": {
+  "Python": [
+   "python"
+  ],
+  "Java": [
+   "java"
+  ],
+  "JavaScript": [
+   "javascript",
+   "=JS",
+   "ecmascript"
+  ],
+  "TypeScript": [
+   "typescript",
+   "=TS"
+  ],
+  "C#": [
+   "c#",
+   "csharp",
+   "c sharp"
+  ],
+  "C++": [
+   "c++",
+   "cpp"
+  ],
+  "C": [
+   "c programming",
+   "ansi c"
+  ],
+  "Go": [
+   "golang",
+   "go lang",
+   "=Go"
+  ],
+  "Rust": [
+   "=Rust"
+  ],
+  "Kotlin": [
+   "kotlin"
+  ],
+  "Swift": [
+   "=Swift"
+  ],
+  "Ruby": [
+   "ruby"
+  ],
+  "PHP": [
+   "php"
+  ],
+  "Scala": [
+   "scala"
+  ],
+  "R": [
+   "r programming",
+   "rstudio"
+  ],
+  "Elixir": [
+   "elixir"
+  ],
+  "Dart": [
+   "=Dart"
+  ],
+  "SQL": [
+   "sql",
+   "t-sql",
+   "tsql",
+   "pl/sql",
+   "plsql"
+  ],
+  "Bash": [
+   "bash",
+   "shell scripting",
+   "powershell"
+  ],
+  "Objective-C": [
+   "objective-c"
+  ],
+  "Haskell": [
+   "haskell"
+  ],
+  "Clojure": [
+   "clojure"
+  ],
+  "Perl": [
+   "perl"
+  ],
+  "Solidity": [
+   "solidity"
+  ]
+ },
+ "Backend": {
+  ".NET": [
+   ".net",
+   "dotnet",
+   "asp.net",
+   ".net core",
+   "asp.net core"
+  ],
+  "Node.js": [
+   "node.js",
+   "nodejs",
+   "=Node"
+  ],
+  "Express": [
+   "express.js",
+   "expressjs"
+  ],
+  "NestJS": [
+   "nestjs",
+   "nest.js"
+  ],
+  "Spring Boot": [
+   "spring boot",
+   "springboot",
+   "=Spring"
+  ],
+  "Django": [
+   "django"
+  ],
+  "Flask": [
+   "=Flask"
+  ],
+  "FastAPI": [
+   "fastapi"
+  ],
+  "Rails": [
+   "ruby on rails",
+   "=Rails"
+  ],
+  "Laravel": [
+   "laravel"
+  ],
+  "GraphQL": [
+   "graphql"
+  ],
+  "REST APIs": [
+   "rest api",
+   "restful",
+   "rest apis",
+   "=REST"
+  ],
+  "gRPC": [
+   "grpc"
+  ],
+  "Microservices": [
+   "microservices",
+   "microservice"
+  ],
+  "Entity Framework": [
+   "entity framework",
+   "ef core"
+  ],
+  "Hibernate": [
+   "hibernate"
+  ],
+  "WebSockets": [
+   "websocket",
+   "websockets",
+   "socket.io"
+  ]
+ },
+ "Frontend": {
+  "React": [
+   "react",
+   "react.js",
+   "reactjs"
+  ],
+  "Next.js": [
+   "next.js",
+   "nextjs"
+  ],
+  "Angular": [
+   "angular"
+  ],
+  "Vue.js": [
+   "vue",
+   "vue.js",
+   "vuejs"
+  ],
+  "Nuxt.js": [
+   "nuxt",
+   "nuxt.js"
+  ],
+  "Svelte": [
+   "svelte",
+   "sveltekit"
+  ],
+  "Redux": [
+   "redux"
+  ],
+  "HTML": [
+   "html",
+   "html5"
+  ],
+  "CSS": [
+   "css",
+   "css3",
+   "scss",
+   "sass"
+  ],
+  "Tailwind CSS": [
+   "tailwind",
+   "tailwindcss"
+  ],
+  "Webpack": [
+   "webpack",
+   "vite"
+  ],
+  "Storybook": [
+   "storybook"
+  ],
+  "jQuery": [
+   "jquery"
+  ]
+ },
+ "Mobile": {
+  "Android": [
+   "android"
+  ],
+  "iOS": [
+   "=iOS"
+  ],
+  "React Native": [
+   "react native"
+  ],
+  "Flutter": [
+   "flutter"
+  ],
+  "SwiftUI": [
+   "swiftui"
+  ],
+  "Jetpack Compose": [
+   "jetpack compose"
+  ]
+ },
+ "Data": {
+  "PostgreSQL": [
+   "postgresql",
+   "postgres"
+  ],
+  "MySQL": [
+   "mysql"
+  ],
+  "SQL Server": [
+   "sql server",
+   "mssql",
+   "microsoft sql server"
+  ],
+  "Oracle": [
+   "oracle database",
+   "=Oracle"
+  ],
+  "MongoDB": [
+   "mongodb",
+   "mongo"
+  ],
+  "Redis": [
+   "redis"
+  ],
+  "Cassandra": [
+   "cassandra"
+  ],
+  "DynamoDB": [
+   "dynamodb"
+  ],
+  "Elasticsearch": [
+   "elasticsearch",
+   "opensearch",
+   "elastic search"
+  ],
+  "ClickHouse": [
+   "clickhouse"
+  ],
+  "Snowflake": [
+   "snowflake"
+  ],
+  "BigQuery": [
+   "bigquery"
+  ],
+  "Redshift": [
+   "redshift"
+  ],
+  "Databricks": [
+   "databricks"
+  ],
+  "Spark": [
+   "=Spark",
+   "pyspark",
+   "apache spark"
+  ],
+  "Kafka": [
+   "kafka"
+  ],
+  "Airflow": [
+   "airflow"
+  ],
+  "dbt": [
+   "dbt"
+  ],
+  "Hadoop": [
+   "hadoop",
+   "=Hive"
+  ],
+  "Flink": [
+   "flink"
+  ],
+  "Trino": [
+   "trino",
+   "presto"
+  ],
+  "ETL": [
+   "etl",
+   "elt",
+   "data pipeline",
+   "data pipelines"
+  ],
+  "Data Warehousing": [
+   "data warehouse",
+   "data warehousing"
+  ],
+  "Pandas": [
+   "pandas"
+  ],
+  "NumPy": [
+   "numpy"
+  ],
+  "Power BI": [
+   "power bi",
+   "powerbi"
+  ],
+  "Tableau": [
+   "tableau"
+  ],
+  "Looker": [
+   "looker"
+  ],
+  "Excel": [
+   "=Excel",
+   "ms excel"
+  ],
+  "Firebolt": [
+   "firebolt"
+  ],
+  "Cosmos DB": [
+   "cosmos db",
+   "cosmosdb"
+  ],
+  "Neo4j": [
+   "neo4j"
+  ],
+  "RabbitMQ": [
+   "rabbitmq"
+  ],
+  "SQS": [
+   "sqs"
+  ]
+ },
+ "Cloud & DevOps": {
+  "AWS": [
+   "aws",
+   "amazon web services",
+   "ec2",
+   "=S3",
+   "=Lambda"
+  ],
+  "Azure": [
+   "azure"
+  ],
+  "GCP": [
+   "gcp",
+   "google cloud"
+  ],
+  "Docker": [
+   "docker"
+  ],
+  "Kubernetes": [
+   "kubernetes",
+   "k8s",
+   "aks",
+   "eks",
+   "gke"
+  ],
+  "Terraform": [
+   "terraform"
+  ],
+  "Ansible": [
+   "ansible"
+  ],
+  "Helm": [
+   "=Helm"
+  ],
+  "CI/CD": [
+   "ci/cd",
+   "cicd",
+   "continuous integration",
+   "continuous delivery"
+  ],
+  "GitHub Actions": [
+   "github actions"
+  ],
+  "Jenkins": [
+   "jenkins"
+  ],
+  "Azure DevOps": [
+   "azure devops"
+  ],
+  "Linux": [
+   "linux",
+   "unix"
+  ],
+  "Prometheus": [
+   "prometheus"
+  ],
+  "Grafana": [
+   "grafana"
+  ],
+  "Datadog": [
+   "datadog"
+  ],
+  "Observability": [
+   "observability",
+   "monitoring",
+   "opentelemetry"
+  ],
+  "Nginx": [
+   "nginx"
+  ],
+  "Serverless": [
+   "serverless",
+   "azure functions",
+   "cloud functions"
+  ],
+  "Git": [
+   "git"
+  ]
+ },
+ "AI & ML": {
+  "Machine Learning": [
+   "machine learning",
+   "=ML"
+  ],
+  "Deep Learning": [
+   "deep learning"
+  ],
+  "PyTorch": [
+   "pytorch"
+  ],
+  "TensorFlow": [
+   "tensorflow",
+   "keras"
+  ],
+  "scikit-learn": [
+   "scikit-learn",
+   "sklearn"
+  ],
+  "NLP": [
+   "nlp",
+   "natural language processing"
+  ],
+  "Computer Vision": [
+   "computer vision",
+   "opencv"
+  ],
+  "LLMs": [
+   "llm",
+   "llms",
+   "large language model",
+   "large language models",
+   "genai",
+   "generative ai",
+   "gpt",
+   "claude"
+  ],
+  "RAG": [
+   "=RAG",
+   "retrieval augmented",
+   "retrieval-augmented"
+  ],
+  "LangChain": [
+   "langchain",
+   "llamaindex"
+  ],
+  "MLOps": [
+   "mlops",
+   "mlflow",
+   "kubeflow"
+  ],
+  "Vector Databases": [
+   "vector database",
+   "pinecone",
+   "weaviate",
+   "pgvector",
+   "faiss"
+  ],
+  "AI Agents": [
+   "ai agents",
+   "agentic",
+   "=MCP"
+  ],
+  "Statistics": [
+   "statistics",
+   "statistical"
+  ],
+  "A/B Testing": [
+   "a/b testing",
+   "experimentation"
+  ]
+ },
+ "Practices": {
+  "System Design": [
+   "system design",
+   "distributed systems",
+   "scalability",
+   "high availability"
+  ],
+  "Event-Driven": [
+   "event-driven",
+   "event driven",
+   "pub/sub",
+   "message queue",
+   "message queues"
+  ],
+  "Caching": [
+   "caching",
+   "memcached"
+  ],
+  "Performance Tuning": [
+   "performance tuning",
+   "query optimization",
+   "performance optimization"
+  ],
+  "Unit Testing": [
+   "unit testing",
+   "unit tests",
+   "xunit",
+   "nunit",
+   "junit",
+   "pytest",
+   "jest",
+   "vitest",
+   "tdd"
+  ],
+  "Test Automation": [
+   "selenium",
+   "cypress",
+   "playwright",
+   "test automation"
+  ],
+  "Security": [
+   "oauth",
+   "jwt",
+   "owasp",
+   "application security"
+  ],
+  "Agile": [
+   "agile",
+   "scrum",
+   "kanban"
+  ],
+  "Code Review": [
+   "code review",
+   "code reviews"
+  ],
+  "Multi-tenant SaaS": [
+   "multi-tenant",
+   "multitenant",
+   "saas"
+  ],
+  "Payments": [
+   "payments",
+   "upi",
+   "payment gateway"
+  ]
+ },
+ "Product & Design": {
+  "Product Management": [
+   "product management",
+   "product roadmap",
+   "prd"
+  ],
+  "Figma": [
+   "figma"
+  ],
+  "UX Design": [
+   "=UX",
+   "user experience",
+   "ui/ux",
+   "ux design"
+  ],
+  "Analytics": [
+   "product analytics",
+   "google analytics",
+   "mixpanel",
+   "amplitude"
+  ],
+  "SEO": [
+   "seo"
+  ]
+ }
+}
