@@ -1,4 +1,5 @@
-name = "job-radar-refresh"
+# Deployed by Cloudflare Workers Builds from this folder (Worker "job-radar", root directory /cloudflare).
+name = "job-radar"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
